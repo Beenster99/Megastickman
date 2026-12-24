@@ -25,14 +25,116 @@ var _stick_ready := {}
 var _lag_hp := {}
 var _hurt_at := {}
 var _opened := 0
+var _edit: LineEdit
+var _pad := HumanBrain.MOUSE  # what this player last pressed something on
+var _net_text := ""
+var _note := ""
+var _note_until := 0
 
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_edit = LineEdit.new()
+	_edit.visible = false
+	_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_edit.add_theme_font_override("font", _text)
+	_edit.add_theme_font_size_override("font_size", 46)
+	_edit.text_changed.connect(func(t: String) -> void:
+		if screen == "online":
+			main.settings.player_name = t
+			Net.player_name = t)
+	add_child(_edit)
+	Net.state_changed.connect(_on_net_state)
+	Net.lobby_changed.connect(_on_net_lobby)
+	Net.join_failed.connect(func(why: String) -> void:
+		main.show_menu()
+		open("online")
+		_net_text = why)
+	Net.connection_progress.connect(func(t: String) -> void: _net_text = t)
+	Net.notice.connect(func(t: String) -> void:
+		_note = t
+		_note_until = Time.get_ticks_msec() + 4500)
+
+
+# ---- online ----------------------------------------------------------------
+
+func _on_net_state(state: String) -> void:
+	match state:
+		"hosting":
+			open("wait")
+			_net_text = "Opening your game to friends"
+		"joining":
+			open("wait")
+			_net_text = "Looking for the game"
+		"reconnecting": open("wait")
+		"lobby" when Net.online():
+			if Net.is_host():
+				var game: String = "VERSUS" if _mode == "versus" else CoopMode.MODES[_coop].name.to_upper()
+				_items = [["start", "START"], ["game", "GAME  < %s >" % game], ["bots", "BOTS  < %d >" % _bot_count()], ["level", "BOT SKILL  < %s >" % _skill_name()]]
+				if _mode == "versus":
+					_items.append(["wins", "FIRST TO  < %d >" % _wins])
+				_items.append(["copy", "COPY THE CODE"])
+				if Net.get_host_link().long_code != "" and Net.get_host_link().status != "open":
+					_items.append(["copy_long", "COPY LONG CODE"])
+				_items.append(["menu", "CLOSE THE GAME"])
+			else:
+				_items = [["menu", "LEAVE"]]
+		"lobby":
+			if fight == null or fight.mode != "demo" or fight.remote:
+				main.show_menu()
+			_mode = "versus"
+			open("lobby")
+			_on_net_lobby()
+
+
+func _on_net_lobby() -> void:
+	if Net.lobby.is_empty():
+		return
+	_mode = Net.lobby.game
+	_coop = Net.lobby.coop
+	_wins = Net.lobby.wins
+	_skill = Net.lobby.skill
+	_slots = []
+	for s: Dictionary in Net.lobby.slots:
+		_slots.append({"device": s.pad, "name": s.name, "peer": s.peer})
+	if screen == "lobby":
+		_build_items()
+
+
+func start_online() -> void:
+	if Net.lobby.game == "versus" and Net.lobby.slots.size() < 2:
+		Net.set_bots(1)
+	main.start_fight(Net.lobby.game, Net.make_roster(), Net.lobby.wins, Net.lobby.coop)
+	open("hud")
+
+
+func _copy(text: String, said: String) -> void:
+	DisplayServer.clipboard_set(text)
+	_note = said
+	_note_until = Time.get_ticks_msec() + 3000
+
+
+func _place_edit() -> void:
+	var want := screen in ["online", "join"]
+	if want and not _edit.visible:
+		_edit.max_length = 14 if screen == "online" else 128
+		_edit.placeholder_text = "Your name" if screen == "online" else "ABCDE-23456"
+		_edit.text = main.settings.player_name if screen == "online" else ""
+		_edit.visible = true
+	elif not want and _edit.visible:
+		_edit.visible = false
+		_edit.release_focus()
+	if want:
+		_edit.size = Vector2(620, 78)
+		_edit.position = Vector2(size.x * 0.5 - 310, 345)
+		if screen == "join" and _age < 0.2:
+			_edit.grab_focus()
 
 
 func open(name: String) -> void:
+	if name != screen:
+		_edit.visible = false
 	screen = name
 	_age = 0.0
 	_cursor = 0
@@ -43,8 +145,19 @@ func open(name: String) -> void:
 func _build_items() -> void:
 	match screen:
 		"title": _items = [["versus", "VERSUS"], ["coop", "CO-OP"], ["controls", "HOW TO FIGHT"], ["options", "OPTIONS"], ["quit", "QUIT"]]
-		"pause": _items = [["resume", "RESUME"], ["controls", "HOW TO FIGHT"], ["options", "OPTIONS"], ["menu", "QUIT TO MENU"]]
-		"results": _items = [["again", "FIGHT AGAIN"], ["menu", "MAIN MENU"]]
+		"online": _items = [["host", "HOST A GAME"], ["join", "JOIN WITH A CODE"], ["menu", "BACK"]]
+		"join": _items = [["connect", "JOIN"], ["paste", "PASTE THE CODE"], ["online", "BACK"]]
+		"wait": _items = [["menu", "CANCEL"]]
+		"pause":
+			_items = [["resume", "RESUME"], ["controls", "HOW TO FIGHT"], ["options", "OPTIONS"]]
+			if Net.is_host():
+				_items.append(["to_lobby", "BACK TO THE LOBBY"])
+			_items.append(["menu", "LEAVE THE GAME" if Net.online() else "QUIT TO MENU"])
+		"results":
+			_items = [["again", "FIGHT AGAIN"]] if not Net.online() or Net.is_host() else []
+			if Net.is_host():
+				_items.append(["to_lobby", "BACK TO THE LOBBY"])
+			_items.append(["menu", "LEAVE THE GAME" if Net.online() else "MAIN MENU"])
 		"options": _items = [["music", "MUSIC  < %d >" % main.settings.music], ["sfx", "SOUND EFFECTS  < %d >" % main.settings.sfx],
 			["fullscreen", "FULL SCREEN  < %s >" % ("ON" if main.settings.fullscreen else "OFF")], ["back", "BACK"]]
 		"controls": _items = [["back", "BACK"]]
@@ -81,6 +194,12 @@ func _input(e: InputEvent) -> void:
 		main.toggle_fullscreen()
 		_build_items()
 		return
+	if e is InputEventJoypadButton and e.pressed:
+		_pad = e.device
+	elif e is InputEventKey or e is InputEventMouseButton:
+		_pad = HumanBrain.MOUSE
+	if _edit.has_focus() and e is InputEventKey and not e.physical_keycode in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+		return
 	if screen == "hud":
 		if (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE) or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START):
 			main.set_paused(true)
@@ -106,7 +225,7 @@ func _input(e: InputEvent) -> void:
 		for i in _rects.size():
 			if _rects[i].has_point(e.position):
 				var id: String = _items[i][0]
-				if id in ["music", "sfx", "bots", "level", "wins", "fullscreen", "coop_mode"]:
+				if id in ["music", "sfx", "bots", "level", "wins", "fullscreen", "coop_mode", "game"]:
 					_adjust(1 if e.position.x > _rects[i].get_center().x else -1)
 				else:
 					_choose(i)
@@ -151,7 +270,13 @@ func _step(d: int) -> void:
 
 func _go_back() -> void:
 	match screen:
-		"lobby", "results": main.show_menu()
+		"online": _choose_id("menu")
+		"join": open("online")
+		"wait": _choose_id("menu")
+		"lobby", "results":
+			if Net.online():
+				return  # too easy to throw everyone out by accident
+			main.show_menu()
 		"pause": main.set_paused(false)
 		"controls", "options":
 			main.save()
@@ -163,14 +288,34 @@ func _choose(i: int) -> void:
 	if i >= _items.size():
 		return
 	Sound.play("ui_ok", -5.0)
-	match _items[i][0]:
-		"versus", "coop": _open_lobby(_items[i][0])
+	_choose_id(_items[i][0])
+
+
+func _choose_id(id: String) -> void:
+	match id:
+		"versus", "coop": _open_lobby(id)
+		"online", "join":
+			_net_text = ""
+			open(id)
+		"host":
+			main.save()
+			Net.host_session([_pad])
+		"paste": _edit.text = DisplayServer.clipboard_get().strip_edges().left(128)
+		"connect":
+			main.save()
+			Net.join_session(_edit.text, [_pad])
+		"copy": _copy(Net.get_join_code(), "Code copied. Send it to your friends")
+		"copy_long": _copy(Net.get_host_link().long_code, "Long code copied. It holds your internet address, so only send it to friends")
+		"to_lobby": Net.end_match()
 		"controls", "options":
 			_back_to = screen
-			open(_items[i][0])
+			open(id)
 		"quit": get_tree().quit()
 		"resume": main.set_paused(false)
-		"menu": main.show_menu()
+		"menu":
+			Net.leave_session()
+			main.save()
+			main.show_menu()
 		"again": main.rematch()
 		"back": _go_back()
 		"start": _start()
@@ -179,6 +324,9 @@ func _choose(i: int) -> void:
 
 func _adjust(d: int) -> void:
 	if _items.is_empty():
+		return
+	if Net.is_host() and _items[_cursor][0] in ["game", "bots", "level", "wins"]:
+		_adjust_online(_items[_cursor][0], d)
 		return
 	match _items[_cursor][0]:
 		"music", "sfx":
@@ -199,6 +347,20 @@ func _adjust(d: int) -> void:
 		_: return
 	Sound.play("ui_move", -6.0)
 	_build_items()
+
+
+func _adjust_online(id: String, d: int) -> void:
+	match id:
+		"game":
+			var all: Array = ["versus"] + CoopMode.MODES.keys()
+			var now: String = all[wrapi(all.find("versus" if _mode == "versus" else _coop) + d, 0, all.size())]
+			if now != "versus":
+				Net.lobby.coop = now
+			Net.set_choice("game", "versus" if now == "versus" else "coop")
+		"bots": Net.set_bots(_bot_count() + d)
+		"level": Net.set_choice("skill", clampi(_skill + d, 0, 2))
+		"wins": Net.set_choice("wins", clampi(_wins + d, 1, 15))
+	Sound.play("ui_move", -6.0)
 
 
 # ---- lobby -----------------------------------------------------------------
@@ -245,6 +407,10 @@ func _lobby_join(e: InputEvent) -> bool:
 
 
 func _join(device: int) -> bool:
+	if Net.online():
+		var before: int = Net._pads.size()
+		Net.add_pad(device)
+		return Net._pads.size() > before
 	var humans := 0
 	for s: Dictionary in _slots:
 		if s.device != null:
@@ -262,6 +428,9 @@ func _join(device: int) -> bool:
 
 
 func _start() -> void:
+	if Net.is_host():
+		start_online()
+		return
 	var humans := _slots.size() - _bot_count()
 	if humans == 0:
 		_join(HumanBrain.MOUSE)
@@ -280,6 +449,7 @@ func _start() -> void:
 
 func _process(dt: float) -> void:
 	size = get_viewport_rect().size
+	_place_edit()
 	_age += dt / maxf(0.05, Engine.time_scale)
 	queue_redraw()
 
@@ -320,10 +490,40 @@ func _draw() -> void:
 		"options": _draw_simple("OPTIONS")
 		"results": _draw_results()
 		"controls": _draw_controls()
+		"online", "join", "wait": _draw_online()
+	if Time.get_ticks_msec() < _note_until:
+		_write(Vector2(size.x * 0.5, size.y - 30), _note, 28, PAPER)
 	if fight and is_instance_valid(fight) and fight.wipe > 0.0:
 		var k := fight.wipe * fight.wipe
 		draw_rect(Rect2(0, 0, size.x, size.y * 0.5 * k), INK)
 		draw_rect(Rect2(0, size.y * (1.0 - 0.5 * k), size.x, size.y * 0.5 * k), INK)
+
+
+func _draw_online() -> void:
+	_shade(0.72)
+	_write(Vector2(size.x * 0.5, 190), "PLAY ONLINE" if screen != "join" else "JOIN A GAME", 96, GOLD, _big)
+	if screen == "online":
+		_write(Vector2(size.x * 0.5, 315), "Your name", 30, PAPER)
+	elif screen == "join":
+		_write(Vector2(size.x * 0.5, 315), "Ask the host for the code shown in their lobby", 30, PAPER)
+	if screen == "wait":
+		_write(Vector2(size.x * 0.5, 430), _net_text + "...".left(1 + int(_age * 2.0) % 3), 40, PAPER)
+		_menu(size.x * 0.5, 640)
+		return
+	_menu(size.x * 0.5, 540, 58, 82)
+	_wrapped(Vector2(size.x * 0.5, 840), _net_text, 30, Color(1, 0.75, 0.6))
+
+
+func _wrapped(at: Vector2, s: String, px: int, tint: Color, width := 1300.0) -> void:
+	var line := ""
+	for word: String in s.replace("\n", " ").split(" ", false):
+		if _text.get_string_size(line + " " + word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+			_write(at, line, px, tint)
+			at.y += px * 1.35
+			line = word
+		else:
+			line = (line + " " + word).strip_edges()
+	_write(at, line, px, tint)
 
 
 func _shade(a := 0.6) -> void:
@@ -380,11 +580,36 @@ func _draw_lobby() -> void:
 			_stick(c + Vector2(0, -44), tint, i)
 			var label: String = _slots[i].name.to_upper()
 			_write(Vector2(c.x, r.end.y - 58), label, 40 if label.length() < 11 else 31, PAPER)
-			_write(Vector2(c.x, r.end.y - 24), "BOT" if _slots[i].device == null else HumanBrain.label(_slots[i].device), 25, Color(1, 1, 1, 0.85))
+			_write(Vector2(c.x, r.end.y - 24), _slot_note(_slots[i]), 25, Color(1, 1, 1, 0.85))
 		else:
-			_write(Vector2(c.x, c.y + 14), "PRESS TO JOIN", 36, Color(1, 1, 1, 0.55 + 0.3 * sin(_age * 4.0)))
+			_write(Vector2(c.x, c.y + 14), "PRESS TO JOIN" if not Net.online() else "OPEN", 36, Color(1, 1, 1, 0.55 + 0.3 * sin(_age * 4.0)))
+	if Net.online():
+		_draw_online_lobby()
+		return
 	_write(Vector2(size.x * 0.5, 608), "Join:  gamepad X or A   /   E for WASD + mouse   /   comma or numpad 1 for arrow keys", 29, PAPER)
 	_menu(size.x * 0.5, 708, 54, 76)
+
+
+func _slot_note(s: Dictionary) -> String:
+	if s.device == null:
+		return "BOT"
+	if s.get("peer", 1) == 1 and not Net.is_host() and Net.online():
+		return "HOST"
+	if not Net.online() or s.peer == multiplayer.get_unique_id():
+		return HumanBrain.label(s.device)
+	return "%d ms" % Net.pings.get(s.peer, 0)
+
+
+func _draw_online_lobby() -> void:
+	if not Net.is_host():
+		_write(Vector2(size.x * 0.5, 640), "Waiting for the host to start", 40, PAPER)
+		_menu(size.x * 0.5, 760, 54, 76)
+		return
+	_write(Vector2(size.x * 0.5, 618), "Room code:  " + Net.get_join_code(), 46, GOLD, _big)
+	_menu(size.x * 0.5, 690, 40, 54)
+	var link := Net.get_host_link()
+	if not link.text.is_empty():
+		_wrapped(Vector2(330, 700), link.text, 22, Color(1, 1, 1, 0.8), 500.0)
 
 
 func _stick(at: Vector2, tint: Color, seed_no: int) -> void:
@@ -415,6 +640,8 @@ func _draw_results() -> void:
 		for i in n:
 			_write(Vector2(size.x * 0.5 + (i - (n - 1) * 0.5) * 300, 410), fight.roster[i].name, 40, Fight.COLORS[i].lightened(0.2))
 			_write(Vector2(size.x * 0.5 + (i - (n - 1) * 0.5) * 300, 490), str(result.wins[i]), 72, PAPER, _big)
+	if Net.online() and not Net.is_host():
+		_write(Vector2(size.x * 0.5, 620), "Waiting for the host to start the next fight", 34, PAPER)
 	_menu(size.x * 0.5, 690)
 
 
@@ -458,6 +685,10 @@ func _life_line(p: Vector2, f: Fighter) -> void:
 
 
 func _draw_hud() -> void:
+	if fight.remote and (not fight.arena or fight.replica.silence() > 1.5):
+		_write(Vector2(size.x * 0.5, size.y * 0.5), "Waiting for the host", 40, PAPER)
+	if not fight.arena:
+		return
 	var list := fight.players
 	if fight.mode == "versus":
 		# Rounds won, and nothing else to look at.

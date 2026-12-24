@@ -43,7 +43,7 @@ func _new_job() -> void:
 	fight.say("JOB %d: STEAL %d BAGS" % [job, need], Color(1, 0.85, 0.3))
 	if job == 1:
 		Sound.say("fight")
-	Sound.music("elbow_drop" if job % 2 else "mob_rules")
+	Sound.music("laser_floor" if job % 2 else "hands_up")
 
 
 func tick(dt: float) -> void:

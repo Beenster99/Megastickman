@@ -34,7 +34,7 @@ func _new_tower(first: bool) -> void:
 		fight.bring_everyone_back(1.0)
 	fight.say("CLIMB!" if first else "TOWER %d" % level, Color(1, 0.6, 0.2))
 	Sound.say("fight")
-	Sound.music("elbow_drop" if level % 2 else "knuckle_sandwich")
+	Sound.music("laser_floor" if level % 2 else "strobe")
 
 
 func top() -> float:

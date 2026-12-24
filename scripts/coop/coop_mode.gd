@@ -77,7 +77,7 @@ func on_wave(n: int) -> void:
 
 func on_clear() -> void:
 	fight.say("WAVE CLEAR!", Color(0.6, 1, 0.5))
-	fight.drop_item("heal", Vector3(randf_range(-4, 4), fight.sky() - 2.0, 0))
+	fight.drop_item("heal", Vector3(randf_range(-8, 8), fight.sky() - 2.0, 0))
 
 
 func line_up(n: int) -> Array[String]:

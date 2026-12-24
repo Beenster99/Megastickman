@@ -13,8 +13,8 @@ signal hurt(victim: Fighter, amount: float)
 
 enum { FREE, ATTACK, STUN, RAGDOLL, HOLD, HELD, DODGE, DEAD }
 
-const RUN := 8.6
-const JUMP := 11.8
+const RUN := 10.0
+const JUMP := 13.2
 const GRAVITY := 26.0
 const PARENTS := [-1, 0, 0, 2, 0, 4, 0, 6, 0, 8]
 const LENGTHS := [Pose.SPINE, Pose.NECK, Pose.ARM, Pose.FORE, Pose.ARM, Pose.FORE,
@@ -53,6 +53,10 @@ var last_attacker: Fighter
 var match_node: Node
 ## Identifies this fighter to the other computers in an online game.
 var net_id := 0
+## True for a copy that only shows what the host's computer says.
+var puppet := false
+## Whether it is showing white this instant, because nothing can touch it.
+var blinking := false
 
 var mover: CharacterBody3D
 var limbs: Array[RigidBody3D] = []
@@ -117,6 +121,10 @@ func spawn(at: Vector3) -> void:
 	mover.floor_max_angle = deg_to_rad(50)
 	mover.position = at
 	mover.set_meta("fighter", self)
+	if puppet:
+		mover.disable_mode = CollisionObject3D.DISABLE_MODE_REMOVE
+		mover.process_mode = Node.PROCESS_MODE_DISABLED
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_shape = CollisionShape3D.new()
 	mover.add_child(_shape)
 	add_child(mover)
@@ -124,14 +132,14 @@ func spawn(at: Vector3) -> void:
 
 
 func center() -> Vector3:
-	if state in [RAGDOLL, DEAD, HELD] and not limbs.is_empty():
+	if (puppet or state in [RAGDOLL, DEAD, HELD]) and not limbs.is_empty():
 		return limbs[0].global_position
 	return mover.global_position + Vector3(0, 0.95 * size, 0)
 
 
 ## Where a rope is tied on, as drawn this frame.
 func waist() -> Vector3:
-	return limbs[0].get_global_transform_interpolated().origin if limbs[0].is_physics_interpolated_and_enabled() else limbs[0].global_position
+	return limbs[0].get_global_transform_interpolated().origin if not puppet else limbs[0].global_position
 
 
 func alive() -> bool:
@@ -204,11 +212,14 @@ func _build() -> void:
 		var root := _root_of(i, hip)
 		var up := 1.0 if i < 2 else -1.0
 		b.position = root + Vector3(0, up * length * 0.5, 0)
+		if puppet:
+			b.disable_mode = CollisionObject3D.DISABLE_MODE_REMOVE
+			b.process_mode = Node.PROCESS_MODE_DISABLED
 		add_child(b)
 		limbs.append(b)
 		_own.append(b.get_rid())
 		_skin(b, i, length, radius)
-		if i > 0:
+		if i > 0 and not puppet:
 			var j := PinJoint3D.new()
 			j.position = root
 			add_child(j)
@@ -331,7 +342,7 @@ func resize(new_size: float) -> void:
 		return
 	size = new_size
 	_build()
-	if state == RAGDOLL or state == DEAD:
+	if not puppet and (state == RAGDOLL or state == DEAD):
 		_go_limp()
 
 
@@ -444,6 +455,8 @@ func tip(i: int) -> Vector3:
 # ---- main loop -------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
+	if puppet:
+		return
 	_time += dt
 	_state_time += dt
 	invincible = maxf(0.0, invincible - dt)
@@ -1291,6 +1304,35 @@ func go_mega(seconds: float) -> void:
 	Fx.add_shake(0.8)
 
 
+# ---- shown from afar -------------------------------------------------------
+
+## Poses a puppet between two of the host's pictures of it.
+func show_moment(a: Dictionary, b: Dictionary, k: float) -> void:
+	state = a.state
+	face = 1.0 if a.bits & 1 else -1.0
+	blocking = a.bits & 2
+	on_floor = a.bits & 8
+	blinking = a.bits & 4
+	hp = a.hp * max_hp
+	ammo = a.ammo
+	_aim = Vector2.from_angle(a.aim)
+	if absf(a.size - size) > 0.03:
+		resize(a.size)
+	var held: String = Replica.KINDS[mini(a.weapon - 1, Replica.KINDS.size() - 1)] if a.weapon > 0 else ""
+	if held != weapon:
+		lose_weapon()
+		if held != "":
+			weapon = held
+			_weapon_node = Weapons.model(held)
+			add_child(_weapon_node)
+	for i in 10:
+		var at: Vector2 = a.pos[i].lerp(b.pos[i], k)
+		limbs[i].transform = Transform3D(Basis(Vector3.BACK, lerp_angle(a.rot[i], b.rot[i], k)), Vector3(at.x, at.y, _depth(i)))
+	mover.position = limbs[0].position - Vector3(0, (0.26 + Pose.STAND) * size, 0)
+	_place_weapon()
+	_paint()
+
+
 # ---- animation -------------------------------------------------------------
 
 func _feet(p: PackedFloat32Array, front: Vector2, back: Vector2) -> void:
@@ -1441,8 +1483,12 @@ func _aim_arms(p: PackedFloat32Array) -> void:
 
 ## Flickers while nothing can touch it.
 func _blink() -> void:
-	var white := (invincible > 0.0 and fmod(_time, 0.14) < 0.05 and state != DODGE)
-	var over: Material = Fx.flat(Color.WHITE) if white else null
+	blinking = invincible > 0.0 and fmod(_time, 0.14) < 0.05 and state != DODGE
+	_paint()
+
+
+func _paint() -> void:
+	var over: Material = Fx.flat(Color.WHITE) if blinking else null
 	if not _parts.is_empty() and _parts[0].material_override != over:
 		for m in _parts:
 			m.material_override = over

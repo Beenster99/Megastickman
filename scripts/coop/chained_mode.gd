@@ -4,7 +4,7 @@ extends CoopMode
 ## at speed trips whoever it sweeps across.
 
 const WAVES := 8
-const SLACK := 4.2
+const SLACK := 5.0
 
 var _tripped := {}
 var _was := {}
@@ -21,7 +21,7 @@ func begin() -> void:
 	fight.spawn_players()
 	fight.say("TIED TOGETHER!", Color(1, 0.85, 0.3))
 	Sound.say("fight")
-	Sound.music("knuckle_sandwich")
+	Sound.music("strobe")
 	fight.wait(2.4, next_wave)
 
 

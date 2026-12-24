@@ -6,40 +6,51 @@ extends Node3D
 ## "thin" (jump through from below), "ice", "bounce", "belt" (speed),
 ## "move" (dx, dy, period), "swing" (length, angle, period).
 
+## Every arena is four or five storeys high. Storeys are about 3.7 m apart,
+## which a double jump clears.
 const ARENAS := {
-	"rooftop": {"name": "Rooftop Rumble", "theme": "sunset", "bounds": [-13, 13, -7, 11], "wide": true,
-		"platforms": [[0, 0, 21, 6, "solid"], [-6.5, 3.1, 5, 0.35, "thin"], [6.5, 3.1, 5, 0.35, "thin"], [0, 5.9, 5.5, 0.35, "thin"]],
-		"crates": [[-3, 0], [3.4, 0], [3.4, 1]]},
-	"lava": {"name": "Lava Lounge", "theme": "lava", "bounds": [-13, 13, -6, 11], "lava": -3.4,
-		"platforms": [[-8.5, 0, 6, 3, "solid"], [8.5, 0, 6, 3, "solid"],
-			[0, 0.4, 3.6, 0.5, "move", {"dx": 2.6, "dy": 0, "period": 5.0}], [-4.6, 3.6, 3.6, 0.35, "thin"], [4.6, 3.6, 3.6, 0.35, "thin"]]},
-	"ice": {"name": "Slippery Summit", "theme": "ice", "bounds": [-13, 13, -7, 11], "wide": true,
-		"platforms": [[0, 0, 13, 4, "ice"], [-9.6, 1.6, 4, 5, "ice"], [9.6, 1.6, 4, 5, "ice"], [0, 3.6, 5, 0.35, "thin"]],
-		"crates": [[0, 0]]},
-	"sawmill": {"name": "The Sawmill", "theme": "forest", "bounds": [-13, 13, -6, 11],
-		"platforms": [[0, 0, 23, 5, "solid"], [-6, 3.2, 5.4, 0.35, "thin"], [6, 3.2, 5.4, 0.35, "thin"]],
-		"saws": [{"x": 0, "y": 0, "dx": 4.2, "dy": 0, "period": 5.5, "r": 0.85}, {"x": 0, "y": 6.4, "dx": 7.5, "dy": 0, "period": 7.0, "r": 0.7}],
-		"crates": [[-8, 0], [8, 0], [8, 1]]},
-	"castle": {"name": "Bouncy Castle", "theme": "candy", "bounds": [-13, 13, -7, 13],
-		"platforms": [[-7.6, 0, 6, 4, "solid"], [7.6, 0, 6, 4, "solid"], [0, -1.4, 8.9, 1.2, "bounce"],
-			[-8, 4.4, 4, 0.35, "thin"], [8, 4.4, 4, 0.35, "thin"], [0, 6.2, 4.4, 0.35, "thin"]]},
-	"bridge": {"name": "Rickety Bridge", "theme": "sunset", "bounds": [-13, 13, -7, 11],
-		"platforms": [[-9.6, 0, 6.6, 7, "solid"], [9.6, 0, 6.6, 7, "solid"], [0, 4.0, 5, 0.35, "thin"]],
-		"bridge": [-6.3, 6.3, -0.1]},
-	"dojo": {"name": "Midnight Dojo", "theme": "night", "bounds": [-11, 11, -3, 10], "wide": true,
-		"platforms": [[0, 0, 24, 5, "solid"], [-11.4, 8, 1.4, 9, "solid"], [11.4, 8, 1.4, 9, "solid"], [0, 3.4, 6, 0.35, "thin"]],
-		"crates": [[-8, 0], [8, 0]]},
-	"cranes": {"name": "Crane Chaos", "theme": "day", "bounds": [-13, 13, -7, 12],
-		"platforms": [[-9.4, 0, 5, 6, "solid"], [9.4, 0, 5, 6, "solid"],
-			[0, -0.2, 4.6, 0.45, "swing", {"length": 11.0, "angle": 11.0, "period": 4.6}],
-			[-5.2, 3.6, 3.4, 0.35, "thin"], [5.2, 3.6, 3.4, 0.35, "thin"]]},
-	"factory": {"name": "Beatdown Factory", "theme": "factory", "bounds": [-13, 13, -6, 11], "wide": true,
-		"platforms": [[-6.2, 0, 12.4, 3, "belt", {"speed": 2.6}], [6.2, 0, 12.4, 3, "belt", {"speed": -2.6}],
-			[-7, 3.3, 5, 0.35, "thin"], [7, 3.3, 5, 0.35, "thin"], [0, 5.0, 3.6, 0.4, "move", {"dx": 0, "dy": 1.6, "period": 4.0}]],
-		"crates": [[-9, 0], [9, 0], [-9, 1]]},
-	"moon": {"name": "Moon Brawl", "theme": "space", "bounds": [-13, 13, -7, 13], "gravity": 0.55,
-		"platforms": [[0, 0, 9, 3, "solid"], [-9.5, 2, 5, 1.6, "solid"], [9.5, 2, 5, 1.6, "solid"], [-4.5, 5.6, 4, 0.35, "thin"], [4.5, 5.6, 4, 0.35, "thin"]],
-		"crates": [[-2, 0], [2, 0], [9.5, 2]]},
+	"rooftop": {"name": "High Rise", "theme": "sunset", "bounds": [-19, 19, -7, 19], "wide": true,
+		"platforms": [[0, 0, 31, 8, "solid"], [-9.5, 3.8, 9, 0.35, "thin"], [9.5, 3.8, 9, 0.35, "thin"], [0, 7.5, 11, 0.35, "thin"],
+			[-14.5, 7.5, 5, 0.35, "thin"], [14.5, 7.5, 5, 0.35, "thin"], [-8, 11.2, 8, 0.35, "thin"], [8, 11.2, 8, 0.35, "thin"], [0, 14.9, 9, 0.35, "thin"]],
+		"crates": [[-3, 0], [4, 0], [4, 1], [-9, 3.8], [1, 7.5]]},
+	"lava": {"name": "Lava Lounge", "theme": "lava", "bounds": [-19, 19, -6, 18], "lava": -3.0,
+		"platforms": [[-13, 0, 9, 4, "solid"], [13, 0, 9, 4, "solid"], [0, 0, 6, 4, "solid"],
+			[-5.8, 3.2, 3.4, 0.5, "move", {"dx": 1.6, "dy": 0, "period": 5.0}], [5.8, 3.2, 3.4, 0.5, "move", {"dx": -1.6, "dy": 0, "period": 5.0}],
+			[-12.5, 6.4, 8, 0.35, "thin"], [12.5, 6.4, 8, 0.35, "thin"], [0, 7.2, 8, 0.35, "thin"], [-7, 10.6, 6, 0.35, "thin"], [7, 10.6, 6, 0.35, "thin"], [0, 14.2, 7, 0.35, "thin"]]},
+	"ice": {"name": "Slippery Summit", "theme": "ice", "bounds": [-19, 19, -7, 18], "wide": true,
+		"platforms": [[0, 0, 19, 6, "ice"], [-14.4, 2.2, 6.5, 8, "ice"], [14.4, 2.2, 6.5, 8, "ice"], [-6.5, 5.8, 7, 0.35, "ice"], [6.5, 5.8, 7, 0.35, "ice"],
+			[0, 9.4, 9, 0.35, "ice"], [-13.5, 8.4, 5, 0.35, "thin"], [13.5, 8.4, 5, 0.35, "thin"], [-6.5, 13.0, 6.5, 0.35, "thin"], [6.5, 13.0, 6.5, 0.35, "thin"]],
+		"crates": [[0, 0], [0, 9.4]]},
+	"sawmill": {"name": "The Sawmill", "theme": "forest", "bounds": [-19, 19, -6, 18],
+		"platforms": [[0, 0, 34, 6, "solid"], [-10.5, 3.8, 9, 0.35, "thin"], [10.5, 3.8, 9, 0.35, "thin"], [0, 7.4, 10, 0.35, "thin"],
+			[-11, 11.0, 8, 0.35, "thin"], [11, 11.0, 8, 0.35, "thin"], [0, 14.6, 10, 0.35, "thin"]],
+		"saws": [{"x": 0, "y": 0, "dx": 6.0, "dy": 0, "period": 6.5, "r": 0.9}, {"x": 0, "y": 11.4, "dx": 5.5, "dy": 0, "period": 6.0, "r": 0.8}],
+		"crates": [[-12, 0], [12, 0], [12, 1], [-11, 11]]},
+	"castle": {"name": "Bouncy Castle", "theme": "candy", "bounds": [-19, 19, -7, 18],
+		"platforms": [[-12.5, 0, 9.4, 5, "solid"], [12.5, 0, 9.4, 5, "solid"], [0, -1.2, 15.7, 1.4, "bounce"],
+			[-13, 4.0, 7, 0.35, "thin"], [13, 4.0, 7, 0.35, "thin"], [0, 5.4, 7, 0.35, "thin"], [-8.5, 8.4, 6, 0.35, "thin"], [8.5, 8.4, 6, 0.35, "thin"],
+			[0, 11.8, 9, 0.35, "thin"], [-11, 13.4, 5, 0.35, "thin"], [11, 13.4, 5, 0.35, "thin"]]},
+	"bridge": {"name": "Rickety Bridge", "theme": "sunset", "bounds": [-19, 19, -7, 18],
+		"platforms": [[-13.6, 0, 9, 8, "solid"], [13.6, 0, 9, 8, "solid"], [0, 4.0, 9, 0.35, "thin"], [-11, 4.6, 6, 0.35, "thin"], [11, 4.6, 6, 0.35, "thin"],
+			[-6.5, 8.0, 7, 0.35, "thin"], [6.5, 8.0, 7, 0.35, "thin"], [0, 11.6, 8, 0.35, "thin"], [-10, 12.6, 6, 0.35, "thin"], [10, 12.6, 6, 0.35, "thin"]],
+		"bridge": [-9.1, 9.1, -0.1]},
+	"dojo": {"name": "Midnight Dojo", "theme": "night", "bounds": [-17, 17, -3, 18], "wide": true,
+		"platforms": [[0, 0, 37, 6, "solid"], [-17.6, 18, 1.8, 18, "solid"], [17.6, 18, 1.8, 18, "solid"], [-9.5, 3.8, 8, 0.35, "thin"], [9.5, 3.8, 8, 0.35, "thin"],
+			[0, 7.4, 13, 0.35, "thin"], [-11.5, 11.0, 8, 0.35, "thin"], [11.5, 11.0, 8, 0.35, "thin"], [0, 14.6, 9, 0.35, "thin"]],
+		"crates": [[-12, 0], [12, 0], [0, 7.4], [1, 7.4]]},
+	"cranes": {"name": "Crane Chaos", "theme": "day", "bounds": [-19, 19, -7, 18],
+		"platforms": [[-13.5, 0, 9, 8, "solid"], [13.5, 0, 9, 8, "solid"], [0, 0, 6.4, 0.45, "swing", {"length": 20.0, "angle": 8.0, "period": 5.2}],
+			[-9.5, 3.8, 7, 0.35, "thin"], [9.5, 3.8, 7, 0.35, "thin"], [0, 7.2, 5.6, 0.45, "swing", {"length": 14.0, "angle": 12.0, "period": 4.4}],
+			[-12, 7.6, 6, 0.35, "thin"], [12, 7.6, 6, 0.35, "thin"], [-7.5, 11.2, 6, 0.35, "thin"], [7.5, 11.2, 6, 0.35, "thin"], [0, 14.6, 8, 0.35, "thin"]]},
+	"factory": {"name": "Beatdown Factory", "theme": "factory", "bounds": [-19, 19, -6, 18], "wide": true,
+		"platforms": [[-8.6, 0, 17.2, 5, "belt", {"speed": 2.8}], [8.6, 0, 17.2, 5, "belt", {"speed": -2.8}],
+			[-11, 3.8, 8, 0.35, "thin"], [11, 3.8, 8, 0.35, "thin"], [0, 5.6, 9, 0.35, "belt", {"speed": 3.0}], [-11, 8.6, 8, 0.35, "belt", {"speed": 2.4}], [11, 8.6, 8, 0.35, "belt", {"speed": -2.4}],
+			[0, 11.0, 4.6, 0.4, "move", {"dx": 0, "dy": 2.0, "period": 5.0}], [-8.5, 12.6, 6.5, 0.35, "thin"], [8.5, 12.6, 6.5, 0.35, "thin"]],
+		"crates": [[-12, 0], [12, 0], [-12, 1], [11, 3.8]]},
+	"moon": {"name": "Moon Brawl", "theme": "space", "bounds": [-19, 19, -7, 19], "gravity": 0.55,
+		"platforms": [[0, 0, 15, 4, "solid"], [-14, 2.4, 8, 2, "solid"], [14, 2.4, 8, 2, "solid"], [-6.5, 6.4, 6, 0.35, "thin"], [6.5, 6.4, 6, 0.35, "thin"],
+			[-14.5, 9.6, 5, 0.35, "thin"], [14.5, 9.6, 5, 0.35, "thin"], [0, 10.6, 8, 0.35, "thin"], [-7.5, 14.4, 6, 0.35, "thin"], [7.5, 14.4, 6, 0.35, "thin"]],
+		"crates": [[-3, 0], [3, 0], [14, 2.4], [0, 10.6]]},
 }
 
 const THEMES := {
@@ -59,18 +70,11 @@ render_mode unshaded, fog_disabled, shadows_disabled;
 uniform vec3 top : source_color;
 uniform vec3 bottom : source_color;
 uniform vec3 sun : source_color;
-uniform float stars = 0.0;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
 void fragment() {
 	vec2 uv = UV;
 	vec3 c = mix(top, bottom, smoothstep(0.12, 0.72, uv.y));
-	vec2 d = (uv - vec2(0.64, 0.40)) * vec2(2.0, 1.0);
-	float r = length(d);
-	c = mix(c, sun, smoothstep(0.076, 0.073, r));
-	c += sun * 0.28 * exp(-r * 6.5);
-	vec2 cell = floor(uv * vec2(220.0, 110.0));
-	float s = step(0.988, hash(cell)) * step(length(fract(uv * vec2(220.0, 110.0)) - 0.5), 0.28);
-	c += s * stars * (0.5 + 0.5 * sin(TIME * 2.0 + hash(cell + 3.0) * 40.0)) * smoothstep(0.7, 0.2, uv.y);
+	float r = length((uv - vec2(0.5, 0.45)) * vec2(2.0, 1.0));
+	c += sun * 0.10 * exp(-r * 4.0);
 	ALBEDO = c;
 }"
 
@@ -95,6 +99,10 @@ var time := 0.0
 var lava_y := -INF
 var _lava_mesh: Node3D
 var _back: Node3D
+## True when another computer moves everything and this copy only shows it.
+var remote := false
+## Crates and planks, in the order they were built.
+var loose: Array[RigidBody3D] = []
 var _rotor: Node3D
 var _movers: Array[Dictionary] = []
 var _saws: Array[Dictionary] = []
@@ -103,8 +111,9 @@ var _burned := {}
 var _rng := RandomNumberGenerator.new()
 
 
-static func create(arena_id: String) -> Arena:
+static func create(arena_id: String, show_only := false) -> Arena:
 	var a := Arena.new()
+	a.remote = show_only
 	a.id = arena_id
 	a.def = define(arena_id)
 	a.theme = THEMES[a.def.theme]
@@ -122,8 +131,8 @@ static func define(arena_id: String) -> Dictionary:
 		"heist":
 			var d: Dictionary = ARENAS[part[1]].duplicate()
 			var side := 1.0 if part[2] == "1" else -1.0
-			var spot: Vector2 = {"rooftop": Vector2(9.0, 0), "dojo": Vector2(8.8, 0), "sawmill": Vector2(9.8, 0),
-				"ice": Vector2(9.6, 1.6), "factory": Vector2(10.4, 0)}[part[1]]
+			var spot: Vector2 = {"rooftop": Vector2(13.0, 0), "dojo": Vector2(14.2, 0), "sawmill": Vector2(14.4, 0),
+				"ice": Vector2(14.4, 2.2), "factory": Vector2(14.4, 0)}[part[1]]
 			d.van = Vector3(spot.x * side, spot.y, 0)
 			d.vault = Vector3(-spot.x * side, spot.y, 0)
 			d.erase("crates")
@@ -135,42 +144,44 @@ static func _tower(stage: int, seed_no: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_no
 	var height: float = ClimbMode.HEIGHT[stage]
-	var list := [[0, 0, 17, 3, "solid"]]
+	var list := [[0, 0, 24, 5, "solid"]]
 	var rests: Array[float] = []
 	var x := 0.0
 	var y := 0.0
 	var side := 1.0 if rng.randf() < 0.5 else -1.0
 	var step := 0
-	while y < height - 4.0:
+	while y < height - 4.4:
 		step += 1
-		y += rng.randf_range(2.6, 3.1)
+		y += rng.randf_range(3.0, 3.6)
 		if step % 5 == 0:
 			# A resting floor: wide, so everyone fits.
-			list.append([0, y, 11, 0.35, "thin"])
+			list.append([0, y, 15, 0.35, "thin"])
 			rests.append(y)
 			x = 0.0
 			continue
 		side = -side if rng.randf() < 0.7 else side
-		x = clampf(x + side * rng.randf_range(2.8, 4.6), -7.0, 7.0)
-		if absf(x) > 6.5:
+		x = clampf(x + side * rng.randf_range(3.4, 5.6), -10.0, 10.0)
+		if absf(x) > 9.0:
 			side = -signf(x)
-		var w := rng.randf_range(3.6, 5.2) - stage * 0.4
+		var w := rng.randf_range(4.4, 6.2) - stage * 0.4
 		if stage > 0 and rng.randf() < 0.25:
 			list.append([x, y, w, 0.4, "move", {"dx": 1.6, "dy": 0.0, "period": rng.randf_range(4.0, 6.0)}])
 		else:
 			list.append([x, y, w, 0.35, "thin"])
 		if rng.randf() < 0.55:
 			# A second way up.
-			var other := clampf(x - signf(x + 0.01) * rng.randf_range(6.0, 8.5), -7.5, 7.5)
+			var other := clampf(x - signf(x + 0.01) * rng.randf_range(8.0, 12.0), -11.0, 11.0)
 			list.append([other, y + rng.randf_range(-0.4, 0.4), w * 0.85, 0.35, "thin"])
 	height = y + 2.9
-	list.append([0, height, 12, 0.35, "thin"])
-	return {"name": "The Tower", "theme": ["lava", "day", "space"][stage], "bounds": [-11, 11, -9, height + 9.0],
+	list.append([0, height, 14, 0.35, "thin"])
+	return {"name": "The Tower", "theme": ["lava", "day", "space"][stage], "bounds": [-15, 15, -9, height + 9.0],
 		"platforms": list, "lava": -7.5, "tall": height, "rests": rests}
 
 
 func _ready() -> void:
 	_rng.seed = hash(id)
+	if remote:
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, 26.0 * gravity)
 	_scenery()
 	for p: Array in def.platforms:
@@ -212,60 +223,27 @@ func _scenery() -> void:
 	sm.set_shader_parameter("top", theme.top)
 	sm.set_shader_parameter("bottom", theme.bottom)
 	sm.set_shader_parameter("sun", theme.sun)
-	sm.set_shader_parameter("stars", 1.0 if def.theme in ["night", "space", "lava"] else 0.0)
 	quad.material = sm
 	sky.mesh = quad
 	sky.position = Vector3(0, 2, -75)
 	_back.add_child(sky)
-	for layer in 2:
-		var z := -46.0 if layer == 0 else -24.0
-		var tint: Color = theme.far if layer == 0 else theme.near
-		var mat := Fx.flat(tint)
-		var span := 62.0 if layer == 0 else 42.0
-		var x := -span
-		while x < span:
-			var w := _rng.randf_range(3.0, 7.0) * (1.3 if layer == 0 else 1.0)
-			var h := _rng.randf_range(8.0, 21.0) * (1.25 if layer == 0 else 0.85)
-			_silhouette(theme.shape, x, w, h, z + _rng.randf_range(-3, 3), mat, tint)
-			x += w * _rng.randf_range(0.7, 1.25)
-
-
-func _silhouette(shape: String, x: float, w: float, h: float, z: float, mat: Material, tint: Color) -> void:
-	var base := -16.0
-	var mesh: PrimitiveMesh
-	match shape:
-		"peaks":
-			var p := PrismMesh.new()
-			p.size = Vector3(w * 2.6, h * 1.25, 1)
-			p.left_to_right = _rng.randf_range(0.3, 0.7)
-			mesh = p
-			h *= 1.25
-		"trees":
-			for i in 3:
-				var c := CylinderMesh.new()
-				c.top_radius = 0.0
-				c.bottom_radius = w * (0.62 - i * 0.13)
-				c.height = h * 0.42
-				c.radial_segments = 6
-				_still(c, mat, Vector3(x, base + h * (0.55 + i * 0.24), z))
-			var trunk := BoxMesh.new()
-			trunk.size = Vector3(w * 0.2, h * 0.6, 0.5)
-			mesh = trunk
-			h *= 0.6
-		_:
-			var b := BoxMesh.new()
-			b.size = Vector3(w, h, 1)
-			mesh = b
-			if shape == "towers":
-				var roof := PrismMesh.new()
-				roof.size = Vector3(w * 1.5, w * 0.6, 1)
-				_still(roof, mat, Vector3(x, base + h + w * 0.3, z))
-			var lit := Fx.flat(tint.lightened(0.22))
-			var win := BoxMesh.new()
-			win.size = Vector3(0.45, 0.65, 0.1)
-			for i in int(w * h / 60.0):
-				_still(win, lit, Vector3(x + _rng.randf_range(-0.4, 0.4) * w, base + _rng.randf_range(0.3, 0.95) * h, z + 0.6))
-	_still(mesh, mat, Vector3(x, base + h * 0.5, z))
+	# Three or four big, faint shapes and nothing else, so the fighters stand out.
+	var tint: Color = (theme.far as Color).lerp(theme.bottom, 0.45)
+	var mat := Fx.flat(tint)
+	var x := -62.0
+	while x < 62.0:
+		var w := _rng.randf_range(15.0, 26.0)
+		var h := _rng.randf_range(16.0, 30.0)
+		var mesh: PrimitiveMesh
+		if theme.shape in ["peaks", "trees"]:
+			mesh = PrismMesh.new()
+			mesh.size = Vector3(w * 1.9, h, 1)
+			mesh.left_to_right = _rng.randf_range(0.35, 0.65)
+		else:
+			mesh = BoxMesh.new()
+			mesh.size = Vector3(w * 0.8, h, 1)
+		_still(mesh, mat, Vector3(x, h * 0.5 - 22.0, -46.0))
+		x += w * _rng.randf_range(1.1, 1.6)
 
 
 func _still(mesh: Mesh, mat: Material, at: Vector3) -> MeshInstance3D:
@@ -287,7 +265,7 @@ func _platform(p: Array) -> void:
 	var body: PhysicsBody3D
 	if moving:
 		var ab := AnimatableBody3D.new()
-		ab.sync_to_physics = true
+		ab.sync_to_physics = not remote
 		body = ab
 	else:
 		body = StaticBody3D.new()
@@ -371,12 +349,12 @@ func _crate(at: Vector3) -> void:
 			b.add_child(m)
 	b.position = at
 	b.add_to_group("props")
-	add_child(b)
+	_let_loose(b)
 
 
 ## A sagging row of pinned planks. They count as one surface for the bots.
 func _bridge(x0: float, x1: float, y: float) -> void:
-	var n := 9
+	var n := 13
 	var w := (x1 - x0) / n
 	var prev: PhysicsBody3D = surfaces[0].body
 	for i in n + 1:
@@ -400,18 +378,21 @@ func _bridge(x0: float, x1: float, y: float) -> void:
 			b.add_child(cs)
 			Weapons.box(b, Vector3(w * 0.9, 0.2, 2.4), Color(0.72, 0.48, 0.28), Vector3(0, 0, -0.3))
 			b.position = Vector3(x0 + (i + 0.5) * w, y - 0.12, 0)
-			add_child(b)
+			_let_loose(b)
 			_planks.append(b)
 			next = b
 		else:
 			next = surfaces[1].body
+		if remote:
+			prev = next
+			continue
 		var j := PinJoint3D.new()
 		j.position = joint_at
 		add_child(j)
 		j.node_a = j.get_path_to(prev)
 		j.node_b = j.get_path_to(next)
 		prev = next
-	surfaces.append({"body": _planks[4], "half": 0.12, "w": x1 - x0, "type": "bridge", "thin": false, "opt": {}})
+	surfaces.append({"body": _planks[n / 2], "half": 0.12, "w": x1 - x0, "type": "bridge", "thin": false, "opt": {}})
 
 
 func _sign(at: Vector3, text: String, tint: Color, px := 0.006) -> void:
@@ -482,7 +463,7 @@ func _lava(y: float) -> void:
 	add_child(_lava_mesh)
 	var m := MeshInstance3D.new()
 	var b := BoxMesh.new()
-	b.size = Vector3(90, 8, 10)
+	b.size = Vector3(130, 8, 10)
 	b.subdivide_width = 120
 	var sh := Shader.new()
 	sh.code = LAVA_SHADER
@@ -522,7 +503,29 @@ func _animate(dt: float) -> void:
 		s.node.rotation.z -= dt * 14.0
 
 
+func _let_loose(b: RigidBody3D) -> void:
+	if remote:
+		b.disable_mode = CollisionObject3D.DISABLE_MODE_REMOVE
+		b.process_mode = Node.PROCESS_MODE_DISABLED
+	loose.append(b)
+	add_child(b)
+
+
+## Shows the moving parts as another computer says they are.
+func show_moment(at: float, lava: float) -> void:
+	lava_y = lava
+	_animate(at - time)
+
+
+func move_loose(from: PackedVector3Array, to: PackedVector3Array, k: float) -> void:
+	for i in mini(loose.size(), mini(from.size(), to.size())):
+		loose[i].position = Vector3(lerpf(from[i].x, to[i].x, k), lerpf(from[i].y, to[i].y, k), 0)
+		loose[i].rotation.z = lerp_angle(from[i].z, to[i].z, k)
+
+
 func _physics_process(dt: float) -> void:
+	if remote:
+		return
 	_animate(dt)
 	for key in _burned.keys():
 		_burned[key] -= dt
@@ -625,7 +628,7 @@ func surface_at(at: Vector3, drop: float) -> Dictionary:
 func spawn_points(count: int, above := -INF) -> Array[Vector3]:
 	var spots: Array[Vector3] = []
 	for s in surfaces:
-		if s.type in ["bounce", "swing", "move", "bridge"] or absf(center_x(s)) > 11.0:
+		if s.type in ["bounce", "swing", "move", "bridge"] or absf(center_x(s)) > def.bounds[1] - 3.0:
 			continue
 		if def.has("tall") and (absf(top_of(s) - above - 7.0) > 7.0 if above > -INF else top_of(s) > 0.1):
 			continue

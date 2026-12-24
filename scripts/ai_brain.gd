@@ -91,13 +91,13 @@ func think(f: Fighter, c: Ctl, dt: float) -> void:
 		return
 
 	_shop_ban -= dt
-	if _shop_time > 3.5:
+	if _shop_time > 5.0:
 		# Been after that weapon for ages and it is clearly out of reach.
 		_shop_time = 0.0
 		_shop_ban = 5.0
 	if likes_weapons and not armed and absf(gap.x) > 2.2 and _shop_ban <= 0.0:
-		var w: Pickup = fight.nearest_pickup(f.center(), 9.0, false)
-		if w and w.global_position.y < me.y + 5.0:
+		var w: Pickup = fight.nearest_pickup(f.center(), 12.0, false)
+		if w and w.global_position.y < me.y + 9.0:
 			goal = w.global_position
 			_shop_time += dt
 			if f.center().distance_to(w.global_position) < 1.5 * f.size:
@@ -147,7 +147,7 @@ func _shoot(f: Fighter, c: Ctl, gap: Vector3) -> void:
 	var dist := absf(gap.x)
 	if dist < 3.0:
 		c.move.x = -signf(gap.x)
-	elif dist > 8.5:
+	elif dist > 11.0:
 		c.move.x = signf(gap.x)
 	else:
 		c.move.x = 0.5 * signf(sin(_weave * 1.7))
@@ -314,7 +314,7 @@ func _travel(f: Fighter, c: Ctl, fight: Fight, goal: Vector3, dt: float) -> void
 		c.jump_held = true
 		c.move.x = 0.0 if over and me.y > top - 0.5 and absf(me.x - cx) < half - 0.6 else toward
 		var lift := maxf(0.0, f.mover.velocity.y)
-		var reach := me.y + lift * lift / (52.0 * arena.gravity) + (2.0 / arena.gravity if f._air_jumps > 0 else 0.0)
+		var reach := me.y + lift * lift / (52.0 * arena.gravity) + (2.5 / arena.gravity if f._air_jumps > 0 else 0.0)
 		_making_it = reach >= top - 0.2
 		if not _making_it:
 			# That jump is not going to make it, so land on whatever is nearest.
@@ -365,7 +365,7 @@ func _step_toward(arena: Arena, from: Dictionary, to: Dictionary) -> Dictionary:
 				continue
 			var rise := arena.top_of(n) - arena.top_of(s)
 			var gap: float = absf(arena.center_x(n) - arena.center_x(s)) - (n.w + s.w) * 0.5
-			if rise < 4.3 / arena.gravity and gap < 6.5 - maxf(0.0, rise) * 0.7:
+			if rise < 4.9 / arena.gravity and gap < 7.5 - maxf(0.0, rise) * 0.7:
 				came[n.body] = s
 				queue.append(n)
 	return {}
@@ -402,8 +402,19 @@ func _stay_safe(f: Fighter, c: Ctl, fight: Fight) -> void:
 	_pushing = absf(c.move.x) > 0.5
 	for s in arena.saw_positions():
 		var d: Vector3 = s - f.center()
-		if absf(d.y) < 1.9 and absf(d.x) < 2.6:
-			c.move.x = -signf(d.x)
-			if absf(d.x) < 1.9 and f.on_floor and _air_wait <= 0.0:
+		if absf(d.x) > 3.2 or d.y > 1.9 or d.y < -4.0:
+			continue
+		if f.on_floor:
+			if d.y < -1.9:
+				continue
+			# Hop over it, on toward wherever this bot was going.
+			var on := signf(c.move.x) if absf(c.move.x) > 0.1 else -signf(d.x)
+			c.move.x = on
+			if (absf(d.x) < 2.4 or on == signf(d.x)) and _air_wait <= 0.0:
 				c.jump = true
 				_air_wait = 0.4
+			c.jump_held = true
+		elif f.mover.velocity.y < 0.0 and d.y > -2.2 and _air_wait <= 0.0:
+			# Coming down on top of it.
+			c.jump = true
+			_air_wait = 0.4

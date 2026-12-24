@@ -28,7 +28,7 @@ func begin() -> void:
 	fight.guest = bird
 	fight.say("GUARD THE CHICKEN!", Color(1, 0.85, 0.3))
 	Sound.play("cluck", 2.0)
-	Sound.music("chicken_dinner")
+	Sound.music("basement")
 	fight.wait(2.4, next_wave)
 
 
@@ -125,7 +125,7 @@ class ChickenBrain extends AiBrain:
 		var x := f.mover.global_position.x
 		if _turn <= 0.0:
 			_turn = randf_range(0.5, 1.4)
-			_dir = signf(x - from) if scare < 5.0 and randf() < 0.75 else (-signf(x) if absf(x) > 5.0 else [-1.0, 0.0, 1.0].pick_random())
+			_dir = signf(x - from) if scare < 5.0 and randf() < 0.75 else (-signf(x) if absf(x) > 10.0 else [-1.0, 0.0, 1.0].pick_random())
 			if scare < 3.0 and f.on_floor:
 				c.jump = randf() < 0.5
 		c.move.x = _dir * (1.0 if scare < 5.0 else 0.4)

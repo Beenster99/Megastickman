@@ -109,6 +109,17 @@ func _physics_process(dt: float) -> void:
 		thrower = null
 
 
+func falling() -> bool:
+	return _chute != null
+
+
+## Packs the parachute away, on a copy that only shows what another computer says.
+func fold() -> void:
+	if _chute:
+		_chute.queue_free()
+		_chute = null
+
+
 func _cut_chute() -> void:
 	gravity_scale = 1.0
 	linear_damp = 0.1

@@ -6,7 +6,7 @@ signal finished(result: Dictionary)
 
 const COLORS := [Color(1, 0.76, 0.2), Color(0.32, 0.66, 1), Color(1, 0.34, 0.28), Color(0.45, 0.88, 0.36)]
 const BOT_NAMES := ["Noodle", "Sir Flops", "Twiggy", "Bendy Wendy", "Limbs McGee", "Captain Wobble", "Knees", "Spaghetti Steve"]
-const TRACKS := ["knuckle_sandwich", "elbow_drop", "chicken_dinner"]
+const TRACKS := ["strobe", "laser_floor", "basement"]
 const ENEMIES := {
 	"thug": {"name": "Thug", "points": 100, "hp": 42.0, "speed": 0.78, "power": 0.6, "skill": 0.15, "style": "brawler", "color": Color(0.62, 0.62, 0.68), "accessory": ""},
 	"ninja": {"name": "Ninja", "points": 150, "hp": 36.0, "speed": 1.08, "power": 0.65, "skill": 0.55, "style": "kicker", "color": Color(0.42, 0.28, 0.6), "accessory": "ninja"},
@@ -56,11 +56,14 @@ var hud_tip := ""
 var remote := false
 ## Counts arenas, so that a remote copy knows when to build the next one.
 var epoch := 0
+var replica: Replica
+## Counts announcements, so that a friend's screen shows each one once.
+var banner_no := 0
 
 var _bag: Array = []
 var _drop_wait := 3.0
 var _reviving := {}
-var _cam_at := Vector3(0, 3, 26)
+var _cam_at := Vector3(0, 7.8, 40)
 var _elapsed := 0.0
 var _next_id := 0
 var _ropes: Array[MeshInstance3D] = []
@@ -73,7 +76,7 @@ func _ready() -> void:
 	wins.fill(0)
 	camera = Camera3D.new()
 	camera.fov = 34.0
-	camera.far = 200.0
+	camera.far = 220.0
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(camera)
 	camera.make_current()
@@ -81,7 +84,7 @@ func _ready() -> void:
 	sun.rotation_degrees = Vector3(-52, -28, 0)
 	sun.light_energy = 0.42
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_max_distance = 75.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_opacity = 0.55
 	add_child(sun)
@@ -99,6 +102,7 @@ func _ready() -> void:
 	we.environment = env
 	add_child(we)
 	if remote:
+		replica = Replica.new()
 		return
 	if mode == "coop":
 		rules = CoopMode.make(coop)
@@ -117,6 +121,7 @@ func wait(seconds: float, then: Callable) -> void:
 
 func say(text: String, tint := Color.WHITE) -> void:
 	banner = text
+	banner_no += 1
 	banner_age = 0.0
 	banner_color = tint
 
@@ -140,6 +145,8 @@ func build_next_arena() -> void:
 
 func build_arena(id: String) -> void:
 	epoch += 1
+	if remote:
+		round_time = 0.0
 	if arena:
 		remove_child(arena)
 		arena.queue_free()
@@ -149,7 +156,9 @@ func build_arena(id: String) -> void:
 	for c in get_children():
 		if c is Shot or c is Peel or c is BlackHole:
 			c.queue_free()
-	arena = Arena.create(id)
+	arena = Arena.create(id, remote)
+	if Net.sharing and mode != "demo":
+		Net.tell_arena(epoch, id)
 	add_child(arena)
 	wipe = 1.0
 	_drop_wait = 2.5
@@ -178,6 +187,8 @@ func add_fighter(f: Fighter, at: Vector3) -> void:
 	f.face = -signf(at.x) if absf(at.x) > 0.1 else 1.0
 	f.died.connect(_on_died)
 	fighters.append(f)
+	if Net.sharing and mode != "demo":
+		Net.tell_fighter(f)
 
 
 func spawn_players() -> void:
@@ -192,7 +203,10 @@ func spawn_players() -> void:
 		f.title = r.name
 		f.color = COLORS[i]
 		f.team = 0 if mode == "coop" else i
-		if r.device == null:
+		f.set_meta("player", true)
+		if r.device != null and r.get("peer", 1) != 1:
+			f.brain = Net.brain_for(r)
+		elif r.device == null:
 			f.brain = AiBrain.new(r.get("skill", 0.6), ["brawler", "kicker", "grappler", "brawler"][i])
 		else:
 			var h := HumanBrain.new(r.device)
@@ -263,7 +277,7 @@ func _new_round() -> void:
 	_clear_fighters()
 	build_arena(_next_arena())
 	spawn_players()
-	Sound.music("warm_up" if mode == "demo" else TRACKS[(round_no - 1) / 2 % TRACKS.size()])
+	Sound.music("doors_open" if mode == "demo" else TRACKS[(round_no - 1) / 2 % TRACKS.size()])
 	if mode == "demo":
 		live = true
 		return
@@ -361,9 +375,14 @@ func change_arena() -> void:
 	line_up_players()
 
 
+## How far out the ground may reach.
+func b_edge() -> float:
+	return arena.def.bounds[1]
+
+
 func bring_back(f: Fighter, fraction: float) -> void:
 	var c := f.center()
-	if c.y < arena.def.bounds[2] or c.y < arena.lava_y or absf(c.x) > 15.0:
+	if c.y < arena.def.bounds[2] or c.y < arena.lava_y or absf(c.x) > b_edge():
 		_carry_to(f, rules.way_back())
 	f.revive(fraction)
 	f.limbs[0].linear_velocity.y = 6.0
@@ -501,8 +520,8 @@ func _tick_drops(dt: float) -> void:
 	if _drop_wait > 0.0:
 		return
 	var rush := mode != "coop" and round_time > 45.0
-	_drop_wait = randf_range(4.5, 7.5) if not rush else 1.6
-	if get_tree().get_nodes_in_group("pickups").size() >= (5 if not rush else 9):
+	_drop_wait = randf_range(2.6, 4.6) if not rush else 1.3
+	if get_tree().get_nodes_in_group("pickups").size() >= (8 if not rush else 12):
 		return
 	var spots := arena.spawn_points(7, _cam_at.y - 6.0)
 	var at: Vector3 = spots.pick_random()
@@ -534,7 +553,7 @@ func _physics_process(dt: float) -> void:
 	var b: Array = arena.def.bounds
 	for f in fighters:
 		var c := f.center()
-		if c.y < b[2] - 6.0 or absf(c.x) > 27.0:
+		if c.y < b[2] - 6.0 or absf(c.x) > b_edge() + 12.0:
 			if f.alive():
 				if mode == "coop" and f.team == 0 and f.hp > 30.0:
 					f.invincible = 0.0
@@ -542,7 +561,7 @@ func _physics_process(dt: float) -> void:
 					f.respawn(rules.way_back())
 					Fx.word(f.center(), "-30", Color(1, 0.4, 0.4), 1.0)
 					continue
-				Fx.burst(Vector3(clampf(c.x, -16, 16), maxf(c.y, b[2]), 0), f.color, 24, 16.0, 0.25, Vector3.UP, 35.0, 0.9, 14.0, true)
+				Fx.burst(Vector3(clampf(c.x, -b_edge(), b_edge()), maxf(c.y, b[2]), 0), f.color, 24, 16.0, 0.25, Vector3.UP, 35.0, 0.9, 14.0, true)
 				f.die()
 			else:
 				for l in f.limbs:
@@ -553,6 +572,12 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	banner_age += dt / maxf(0.05, Engine.time_scale)
 	_elapsed += dt
+	if remote:
+		var real := dt / maxf(0.05, Engine.time_scale)
+		round_time += real if live else 0.0
+		replica.show(self, real)
+		if not arena:
+			return
 	wipe = maxf(0.0, wipe - dt * 2.8)
 	if roped:
 		_draw_ropes()
@@ -610,8 +635,8 @@ func _aim_camera(dt: float) -> void:
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	var tan_v := tan(deg_to_rad(camera.fov * 0.5))
 	var need := maxf((hi.y - lo.y + 2.4) * 0.5 / tan_v, (hi.x - lo.x + 3.5) * 0.5 / (tan_v * aspect))
-	var dist := clampf(need, 13.0, 31.0)
-	mid = mid.lerp(Vector2((b[0] + b[1]) * 0.5, mid.y + 2.0 if arena.def.has("tall") else 2.6), 0.3)
+	var dist := clampf(need, 32.0 if arena.def.has("tall") else 38.0, 42.0)
+	mid = mid.lerp(Vector2((b[0] + b[1]) * 0.5, mid.y + 2.0 if arena.def.has("tall") else 7.8), 0.3 if arena.def.has("tall") else 0.75)
 	mid.y -= dist * 0.03
 	var want := Vector3(mid.x, mid.y, dist)
 	var k := 1.0 - exp(-dt / maxf(0.2, Engine.time_scale) * 4.5)
@@ -621,8 +646,8 @@ func _aim_camera(dt: float) -> void:
 	var jolt := Vector3(sin(t * 61.0) + sin(t * 97.0), sin(t * 71.0) + sin(t * 113.0), 0) * s * 0.5
 	camera.position = _cam_at + Vector3(0, dist_lift(), 0) + jolt
 	arena.follow(camera.position.y)
-	camera.rotation = Vector3(-0.07, 0, sin(t * 83.0) * s * 0.018)
+	camera.rotation = Vector3(-0.05, 0, sin(t * 83.0) * s * 0.018)
 
 
 func dist_lift() -> float:
-	return _cam_at.z * 0.07
+	return _cam_at.z * 0.05

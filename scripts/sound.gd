@@ -3,12 +3,12 @@ extends Node
 
 const VOICES := 24
 const TITLES := {
-	"warm_up": "Warm Up",
-	"knuckle_sandwich": "Knuckle Sandwich",
-	"elbow_drop": "Elbow Drop",
-	"chicken_dinner": "Chicken Dinner",
-	"mob_rules": "Mob Rules",
-	"mega": "Mega",
+	"doors_open": "Doors Open",
+	"strobe": "Strobe",
+	"laser_floor": "Laser Floor",
+	"basement": "Basement",
+	"hands_up": "Hands Up",
+	"big_room": "Big Room",
 }
 
 var track := ""
@@ -56,6 +56,8 @@ func play(id: String, volume_db := 0.0, pitch_jitter := 0.08, pitch := 1.0) -> v
 	if now - int(_last_played.get(id, -1000)) < 30:
 		return
 	_last_played[id] = now
+	if not id.begins_with("ui_"):
+		Net.share(["play", id, volume_db, pitch_jitter, pitch])
 	var v := _voices[_next]
 	_next = (_next + 1) % VOICES
 	v.stream = _load(id)
@@ -65,6 +67,7 @@ func play(id: String, volume_db := 0.0, pitch_jitter := 0.08, pitch := 1.0) -> v
 
 
 func say(id: String) -> void:
+	Net.share(["say", id])
 	_announcer.stream = _load("vo_" + id)
 	_announcer.play()
 

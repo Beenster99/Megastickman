@@ -24,7 +24,14 @@ func _ready() -> void:
 		add_child(m)
 		_rings.append(m)
 	scale = Vector3.ONE * 0.1
-	Sound.play("blackhole", 2.0, 0.0)
+	if process_mode != PROCESS_MODE_DISABLED:
+		Sound.play("blackhole", 2.0, 0.0)
+
+
+func spin(dt: float) -> void:
+	for i in _rings.size():
+		_rings[i].rotate_object_local(Vector3.UP, dt * (5.0 + i * 2.0))
+		_rings[i].rotate_z(dt * (2.0 - i * 1.5))
 
 
 func _physics_process(dt: float) -> void:
@@ -32,9 +39,7 @@ func _physics_process(dt: float) -> void:
 	if not is_instance_valid(owner_fighter):
 		owner_fighter = null
 	scale = Vector3.ONE * minf(1.0, 0.1 + age * 3.0) * (1.0 + sin(age * 20.0) * 0.05)
-	for i in _rings.size():
-		_rings[i].rotate_object_local(Vector3.UP, dt * (5.0 + i * 2.0))
-		_rings[i].rotate_z(dt * (2.0 - i * 1.5))
+	spin(dt)
 	Fx.add_shake(dt * 1.5)
 	for f: Fighter in get_tree().get_nodes_in_group("fighters"):
 		var d := global_position - f.center()

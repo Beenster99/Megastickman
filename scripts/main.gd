@@ -14,6 +14,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	randomize()
 	_load()
+	Net.main = self
+	Net.player_name = settings.player_name
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	ui = Ui.new()
@@ -47,6 +49,7 @@ func _bots(n: int) -> Array:
 
 func start_fight(mode: String, roster: Array, target_wins := 5, coop := "survival") -> void:
 	get_tree().paused = false
+	HumanBrain.asleep = false
 	if fight:
 		remove_child(fight)
 		fight.free()
@@ -57,29 +60,57 @@ func start_fight(mode: String, roster: Array, target_wins := 5, coop := "surviva
 	fight.coop = coop
 	fight.target_wins = target_wins
 	fight.finished.connect(_on_finished)
+	if Net.is_host() and mode != "demo":
+		Net.begin_match(fight)
 	if mode != "demo":
 		last_setup = {"mode": mode, "roster": roster, "wins": target_wins, "coop": coop}
 	add_child(fight)
 	ui.fight = fight
 
 
+## Shows a fight that is running on the host's computer.
+func start_remote(setup: Dictionary) -> void:
+	get_tree().paused = false
+	HumanBrain.asleep = false
+	if fight:
+		remove_child(fight)
+		fight.free()
+	fight = Fight.new()
+	fight.remote = true
+	fight.mode = setup.mode
+	fight.coop = setup.coop
+	fight.target_wins = setup.wins
+	fight.finished.connect(_on_finished)
+	add_child(fight)
+	ui.fight = fight
+	ui.open("hud")
+
+
 func rematch() -> void:
+	if Net.is_host():
+		ui.start_online()
+		return
 	start_fight(last_setup.mode, last_setup.roster, last_setup.wins, last_setup.coop)
 	ui.open("hud")
 
 
 func _on_finished(result: Dictionary) -> void:
+	if Net.sharing:
+		Net.tell_result(result)
 	if result.mode == "coop":
 		var key := "best_" + str(result.coop)
 		result.record = result.score > settings[key]
 		settings[key] = maxi(settings[key], result.score)
 		save()
 	ui.result = result
+	HumanBrain.asleep = false
 	ui.open("results")
 
 
 func set_paused(on: bool) -> void:
-	get_tree().paused = on
+	# The others are still playing, so an online fight goes on behind the menu.
+	get_tree().paused = on and not Net.online()
+	HumanBrain.asleep = on and Net.online()
 	ui.open("pause" if on else "hud")
 
 

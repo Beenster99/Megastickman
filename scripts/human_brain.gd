@@ -5,6 +5,9 @@ extends RefCounted
 const MOUSE := -1  # WASD and mouse
 const ARROWS := -2  # arrow keys and number pad
 
+## Set while a menu is open over an online fight, which cannot be paused.
+static var asleep := false
+
 var device := MOUSE
 var _last := {}
 
@@ -35,6 +38,8 @@ static func _any(keys: Array) -> bool:
 
 
 func think(f: Fighter, c: Ctl, _dt: float) -> void:
+	if asleep:
+		return
 	var jump := false
 	var punch := false
 	var kick := false

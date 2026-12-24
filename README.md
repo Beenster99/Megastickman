@@ -7,7 +7,7 @@ the sky. Made with Godot 4.7 and Jolt physics.
 - **Versus:** last stick standing wins the round. Bots fill empty slots.
 - **Co-op:** six modes against the computer: Survival, Golden Chicken, Lava Climb,
   Chained Together, Stick Heist and Boss Rush.
-- 10 arenas, 14 weapons, 6 original music tracks.
+- 10 arenas, each four or five storeys high, 14 weapons, 6 original club and trance tracks.
 
 Controls are in [tools/player_readme.txt](tools/player_readme.txt) and in the game.
 

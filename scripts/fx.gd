@@ -20,6 +20,7 @@ func _process(dt: float) -> void:
 
 
 func add_shake(amount: float) -> void:
+	Net.share(["shake", amount])
 	shake = minf(1.6, shake + amount)
 
 
@@ -71,6 +72,7 @@ func _particle_mesh(color: Color, size: float, round_shape: bool) -> Mesh:
 
 func burst(pos: Vector3, color: Color, count := 12, speed := 7.0, size := 0.09,
 		dir := Vector3.UP, spread := 180.0, life := 0.45, gravity := 14.0, round_shape := false) -> void:
+	Net.share(["burst", pos, color, count, speed, size, dir, spread, life, gravity, round_shape])
 	if not is_instance_valid(stage):
 		return
 	var p := CPUParticles3D.new()
@@ -100,6 +102,7 @@ func burst(pos: Vector3, color: Color, count := 12, speed := 7.0, size := 0.09,
 
 ## A flash that swells and fades: impacts, muzzle flashes, explosions.
 func flash(pos: Vector3, color: Color, radius: float, time := 0.12) -> void:
+	Net.share(["flash", pos, color, radius, time])
 	if not is_instance_valid(stage):
 		return
 	var m := MeshInstance3D.new()
@@ -127,6 +130,7 @@ func flash(pos: Vector3, color: Color, radius: float, time := 0.12) -> void:
 
 ## A small note that drifts up, for the co-op modes.
 func word(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
+	Net.share(["word", pos, text, color, size])
 	if not is_instance_valid(stage):
 		return
 	var l := Label3D.new()
@@ -150,11 +154,33 @@ func word(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 
 
 func impact(pos: Vector3, power: float, color: Color) -> void:
+	Net.share(["impact", pos, power, color])
+	Net.hold_fx()
 	var p := Vector3(pos.x, pos.y, 0.5)
 	burst(p, color, 5 + int(power * 9), 5.0 + power * 7.0, 0.06 + power * 0.03, Vector3.UP, 140.0, 0.6, 20.0, true)
 	add_shake(0.06 + power * 0.25)
-	if power > 0.5:
+	if power > 0.5 and not (stage is Fight and stage.remote):
 		slow(0.05, 0.2)
+	Net.free_fx()
+
+
+## The streak a rail gun leaves.
+func beam(at: Vector3, end: Vector3) -> void:
+	Net.share(["beam", at, end])
+	if not is_instance_valid(stage):
+		return
+	var m := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(at.distance_to(end), 0.16, 0.16)
+	b.material = flat(Color(0.45, 0.95, 1), 0.8)
+	m.mesh = b
+	m.position = (at + end) * 0.5
+	m.rotation.z = atan2(end.y - at.y, end.x - at.x)
+	m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	stage.add_child(m)
+	var tw := m.create_tween()
+	tw.tween_property(m, "scale", Vector3(1, 0.01, 0.01), 0.3).set_ease(Tween.EASE_IN)
+	tw.tween_callback(m.queue_free)
 
 
 ## Damages, launches and shakes everything within the radius.

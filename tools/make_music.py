@@ -125,12 +125,6 @@ def crash():
     return filt(RNG.standard_normal(len(t)), "highpass", 4200) * np.exp(-t / 0.45)
 
 
-def tom(f0):
-    t = _t(0.3)
-    f = f0 * (1 + 0.7 * np.exp(-t / 0.04))
-    return np.tanh(2 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.11))
-
-
 def cowbell():
     t = _t(0.2)
     x = np.sign(np.sin(2 * np.pi * 562 * t)) + np.sign(np.sin(2 * np.pi * 845 * t))
@@ -250,266 +244,251 @@ class Song:
         print(f"{name}: {self.n / SR:.1f}s")
 
 
-KICK, KICK_BIG = kick(), kick(1.3, 42, 0.45)
-KICKS = (KICK, KICK_BIG)
+KICK, KICK_BIG = kick(1.2, 47, 0.36), kick(1.6, 43, 0.5)
 KICKS = type("K", (), {"__contains__": lambda s, x: x is KICK or x is KICK_BIG})()
 SNARE, SNARE_FAT = snare(), snare(170, 0.34, 1.4)
-CLAP, HAT, OHAT, CRASH, BELL = clap(), hat(), hat(0.13), crash(), cowbell()
-TOMS = [tom(f) for f in (180, 135, 95)]
+CLAP, HAT, OHAT, CRASH, BELL = clap(), hat(0.03), hat(0.11), crash(), cowbell()
 
-BASS = dict(wave="saw", fc0=2600, fc1=260, fdec=0.09, d=0.2, s=0.7, res=0.5)
-GROWL = dict(wave="saw", fc0=3200, fc1=500, fdec=0.2, d=0.4, s=0.8, detune=0.13, voices=3, res=0.6)
-LEAD = dict(wave="saw", fc0=7000, fc1=2600, fdec=0.25, d=0.4, s=0.65, r=0.09, detune=0.14, voices=5, vib=0.25)
-SQLEAD = dict(wave="square", fc0=6000, fc1=2000, fdec=0.15, d=0.25, s=0.5, r=0.07, vib=0.3)
-STAB = dict(wave="saw", fc0=6500, fc1=700, fdec=0.07, d=0.12, s=0.25, r=0.08, detune=0.12, voices=3)
-PLUCK = dict(wave="square", fc0=5200, fc1=500, fdec=0.05, d=0.09, s=0.05, r=0.06)
-PAD = dict(wave="saw", fc0=1800, fc1=1200, fdec=1.0, a=0.15, d=1.0, s=0.8, r=0.4, detune=0.18, voices=5)
-GTR = dict(wave="saw", fc0=4200, fc1=2200, fdec=0.1, d=0.25, s=0.7, r=0.03, detune=0.07, voices=2)
+SUPER = dict(wave="saw", fdec=9.0, d=0.6, s=0.75, r=0.12, detune=0.2, voices=7)
+BASS = dict(wave="saw", fc0=1500, fc1=240, fdec=0.07, d=0.12, s=0.5, r=0.02, res=0.4)
+SUB = dict(wave="saw", fc0=150, fc1=110, d=1.0, s=0.9, r=0.02)
+LEAD = dict(wave="saw", fc0=8500, fc1=4200, fdec=0.4, d=0.5, s=0.75, r=0.14, detune=0.16, voices=7, vib=0.12)
+PLUCK = dict(wave="saw", fc0=5200, fc1=500, fdec=0.06, d=0.1, s=0.08, r=0.08, detune=0.1, voices=3)
+PAD = dict(wave="saw", fc0=1500, fc1=1100, fdec=1.0, a=0.2, d=1.0, s=0.9, r=0.5, detune=0.2, voices=5)
+STAB = dict(wave="saw", fc0=4200, fc1=500, fdec=0.09, d=0.16, s=0.12, r=0.12, detune=0.1, voices=3)
 
 
 def R(a, b, step=1):
     return list(range(a, b, step))
 
 
-def fill(s, bar):
-    for i, (st, tm) in enumerate(zip((8, 9, 10, 11, 12, 13, 14, 15), (0, 0, 0, 1, 1, 1, 2, 2))):
-        s.add("drums", bar * 16 + st, TOMS[tm], 0.55 + 0.05 * i, pan=(tm - 1) * 0.4)
+def riser(s, start, bars, gain=0.5):
+    """Noise and a rising tone that pull toward the drop."""
+    n = int(bars * 16 * s.step * SR)
+    k = np.linspace(0, 1, n)
+    noise = RNG.standard_normal(n)
+    out = np.zeros(n)
+    for i in range(16):  # sweep a band upwards in steps
+        a, b = n * i // 16, n * (i + 1) // 16
+        lo = 300 * 2 ** (i / 16 * 4.5)
+        out[a:b] = filt(noise[a:b], "bandpass", [lo, min(lo * 2.4, 16000)])
+    tone_up = np.sin(2 * np.pi * np.cumsum(110 * 2 ** (k * 3)) / SR)
+    s.add("fx", start * 16, (out + 0.25 * tone_up) * k ** 2, gain)
 
 
-def dist(s, bus, amt):
-    b = s.bus[bus]
-    b = b / (np.percentile(np.abs(b), 99.5) + 1e-9)
-    s.bus[bus] = filt(np.tanh(amt * b), "lowpass", 6000)
+def roll(s, start, bars):
+    """A snare roll that doubles in speed."""
+    steps, at = bars * 16, 0.0
+    while at < steps:
+        k = at / steps
+        s.add("roll", start * 16 + at, SNARE, 0.25 + 0.6 * k)
+        at += 4 if k < 0.25 else 2 if k < 0.5 else 1 if k < 0.8 else 0.5
 
 
-def knuckle_sandwich():
-    """Breakbeat riff rocker, E minor, 150 BPM."""
-    s = Song(150, 32)
-    s.drums(R(0, 32), "X..x..X...x..... X..x..X...x..x..", KICK)
-    s.drums(R(0, 32), "....X..o.o..X... ....X..o.o..X.oo", SNARE, 0.9)
-    s.drums(R(0, 32), "x.xxx.x.x.xxx.x.", HAT, 0.32, pan=0.25)
-    s.drums(R(8, 32), "..x...x...x...x.", OHAT, 0.22, pan=-0.3)
-    for b in (0, 8, 16, 24):
-        s.add("drums", b * 16, CRASH, 0.4)
-    for b in (7, 15, 23, 31):
-        fill(s, b)
-    riff = ("e2 . e2 g2 . e2 . . a2 - g2 . e2 . d2 . "
-            "e2 . e2 g2 . e2 . . b2 - a2 . g2 . a2 b2 ")
-    alt = ("c2 . c2 c3 . c2 . . d2 - d2 d3 . d2 . . "
-           "e2 . e2 e3 . e2 . . g2 - f#2 - e2 . d2 . ")
-    s.line("bass", R(0, 16), riff, **BASS)
-    s.line("bass", R(16, 24), alt, **BASS)
-    s.line("bass", R(24, 32), riff, **BASS)
-    dist(s, "bass", 2.2)
-    stab = ("e4+g4+b4 . . . . . e4+g4+b4 . . . . . . . . . "
-            ". . . . a4+c5+e5 . . g4+b4+d5 . . . . . . . . ")
-    s.line("stab", R(4, 16), stab, **STAB)
-    s.line("stab", R(24, 32), stab, **STAB)
-    hook = ("e5 - . g5 - . a5 . b5 - . a5 g5 . e5 . "
-            "d5 - . e5 - - . . . . b4 . d5 . d#5 . "
-            "e5 - . g5 - . a5 . b5 - . d6 b5 . a5 . "
-            "g5 - a5 g5 e5 - - - - . . . . . . . ")
-    s.line("lead", R(8, 16), hook, **LEAD)
-    s.line("lead", R(24, 32), hook, **LEAD)
-    s.line("lead", R(28, 32), hook, 0.35, shift=12, **SQLEAD)
-    s.line("lead", R(16, 24),
-           "c5 - - e5 - - g5 - a5 - g5 - f#5 - d5 - "
-           "e5 - - g5 - - b5 - - - a5 - g5 - f#5 - ", **LEAD)
-    s.line("pluck", R(16, 24),
-           "e5 g5 c6 g5 e5 g5 c6 g5 d5 f#5 a5 f#5 d5 f#5 a5 f#5 "
-           "e5 g5 b5 g5 e5 g5 b5 g5 e5 g5 b5 g5 d5 f#5 b5 f#5 ", **PLUCK)
-    s.delay("lead"); s.delay("pluck", 3, 0.4, 0.4)
-    s.render("knuckle_sandwich", dict(drums=2.0, bass=1.45, lead=0.8, stab=0.75, pluck=0.55),
-             ("bass", "stab", "pluck"), dict(lead=0.2, stab=0.25, pluck=0.25, drums=0.04))
+def chords(s, bars, prog, gate, bright, gain=1.0, bus="super"):
+    """Supersaw chords, chopped by a 16-step gate. "bright" runs from one cut-off to another."""
+    for i, bar in enumerate(bars):
+        k = i / max(1, len(bars) - 1)
+        fc = round(bright[0] * (bright[1] / bright[0]) ** k, -2)
+        _, notes = prog[i % len(prog)]
+        j = 0
+        while j < 16:
+            if gate[j] == ".":
+                j += 1
+                continue
+            e = j + 1
+            while e < 16 and gate[e] == "-":
+                e += 1
+            for note in notes.split("+"):
+                s.add(bus, bar * 16 + j, tone(midi(note), round((e - j) * s.step * 0.9, 4), fc0=fc, fc1=fc, **SUPER), gain)
+            j = e
 
 
-def elbow_drop():
-    """Drum and bass, F minor, 174 BPM."""
-    s = Song(174, 48)
-    full = R(0, 16) + R(20, 48)
-    s.drums(full, "X.........X..... X..x......X.....", KICK)
-    s.drums(full, "....X..o....X..o ....X..o.o..X.o.", SNARE)
-    s.drums(R(16, 20), "X...............", KICK_BIG)
-    s.drums(R(0, 48), "x.x.x.x.x.x.x.x. x.x.x.xxx.x.x.xx", HAT, 0.33, pan=0.2)
-    s.drums(R(8, 16) + R(24, 48), "..x...x...x...x.", OHAT, 0.2, pan=-0.3)
-    s.drums([18, 19], "x.x.x.x.x.x.x.x. xxxxxxxxxxxxxxxx", SNARE, 0.45)
-    for b in (0, 8, 20, 32, 40):
-        s.add("drums", b * 16, CRASH, 0.4)
-    for b in (15, 31, 47):
-        fill(s, b)
-    roll = ("f1 - - . f1 . ab1 - - . f1 . c2 - bb1 - "
-            "f1 - - . f1 . eb2 - - . c2 . bb1 - ab1 - "
-            "db1 - - . db1 . f1 - - . db1 . ab1 - f1 - "
-            "eb1 - - . eb1 . g1 - - . bb1 - c2 - e1 - ")
-    s.line("bass", R(0, 16) + R(20, 48), roll, shift=12, **GROWL)
-    s.line("sub", R(0, 16) + R(20, 48), roll, wave="saw", fc0=130, fc1=110, d=1, s=0.9)
-    dist(s, "bass", 1.8)
-    ch = ("f4+ab4+c5+eb5 - - . . . f4+ab4+c5 . . . f4+ab4+c5+eb5 - - . . . "
-          ". . . . f4+ab4+c5 . . . . . ab4+c5+eb5 - - . . . "
-          "db4+f4+ab4+c5 - - . . . db4+f4+ab4 . . . db4+f4+ab4+c5 - - . . . "
-          "eb4+g4+bb4 - - . . . eb4+g4+bb4 . . . e4+g4+c5 - - - . . ")
-    s.line("stab", R(8, 16) + R(24, 32) + R(40, 48), ch, **STAB)
-    s.line("pad", R(0, 48),
-           "f3+c4+ab4 - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - "
-           "db3+ab3+f4 - - - - - - - - - - - - - - - eb3+bb3+g4 - - - - - - - - - - - - - - - ", **PAD)
-    mel = ("c5 - - - ab4 - bb4 - c5 - - eb5 - - f5 - "
-           "- - - - eb5 - c5 - bb4 - - ab4 - - bb4 - "
-           "ab4 - - - f4 - ab4 - c5 - - db5 - - c5 - "
-           "bb4 - - - g4 - bb4 - e5 - - - c5 - - - ")
-    s.line("lead", R(20, 32) + R(32, 48), mel, **LEAD)
-    s.line("lead", R(40, 48), mel, 0.4, shift=12, **SQLEAD)
-    s.line("pluck", R(16, 24) + R(32, 40),
-           "f5 c5 ab5 c5 f5 c5 ab5 c5 f5 c5 ab5 c5 eb5 c5 ab5 c5 "
-           "f5 db5 ab5 db5 f5 db5 ab5 db5 eb5 bb4 g5 bb4 eb5 bb4 g5 bb4 ", **PLUCK)
-    s.delay("lead"); s.delay("pluck", 3, 0.45, 0.45)
-    s.render("elbow_drop", dict(drums=2.0, bass=1.1, sub=1.0, lead=0.8, stab=0.6, pad=0.45, pluck=0.5),
-             ("bass", "sub", "stab", "pad"), dict(lead=0.25, stab=0.25, pad=0.2, pluck=0.3, drums=0.04))
+def bassline(s, bars, prog, pat, shift=0):
+    """pat: x root, o octave up, . rest."""
+    for i, bar in enumerate(bars):
+        root = midi(prog[i % len(prog)][0]) + shift
+        for j, c in enumerate(pat[(i % (len(pat) // 16)) * 16:][:16]):
+            if c != ".":
+                m = root + (12 if c == "o" else 0)
+                s.add("bass", bar * 16 + j, tone(m + 12, round(s.step * 0.85, 4), **BASS))
+                s.add("sub", bar * 16 + j, tone(m, round(s.step * 0.85, 4), **SUB))
 
 
-def chicken_dinner():
-    """Swung electro-funk with a silly hook, G minor, 128 BPM."""
-    s = Song(128, 32, swing=0.28)
-    s.drums(R(0, 32), "X...X...X...X...", KICK)
-    s.drums(R(0, 32), "....X.......X... ....X.......X..x", CLAP, 0.85)
-    s.drums(R(0, 32), "x.x.x.x.x.x.x.xx", HAT, 0.28, pan=0.25)
-    s.drums(R(4, 32), "..X...X...X...X.", OHAT, 0.3, pan=-0.25)
-    s.drums(R(8, 16) + R(24, 32), "x..x..x...x.x... x..x..x...x.x.xx", BELL, 0.28, pan=0.4)
-    for b in (0, 8, 16, 24):
-        s.add("drums", b * 16, CRASH, 0.35)
-    for b in (15, 31):
-        fill(s, b)
-    funk = ("g1 . . g2 . f2 g2 . . bb1 . c2 . c#2 d2 . "
-            "g1 . . g2 . f2 g2 . d2 . f2 . d2 c2 bb1 . "
-            "eb2 . . eb3 . d3 eb3 . . eb2 . f2 . f3 f2 . "
-            "g1 . . g2 . f2 g2 . d2 . d3 . c3 . a1 . ")
-    s.line("bass", R(0, 32), funk, hold=0.8, **BASS)
-    dist(s, "bass", 1.7)
-    s.line("stab", R(4, 16) + R(20, 32),
-           ". . bb3+d4+f4 . . . bb3+d4+f4 . . . . bb3+d4+f4 . . . . "
-           ". . bb3+d4+f4 . . . bb3+d4+f4 . . a3+c4+eb4 . . bb3+d4+f4 . . . "
-           ". . bb3+eb4+g4 . . . bb3+eb4+g4 . . . . c4+f4+a4 . . . . "
-           ". . bb3+d4+f4 . . . bb3+d4+f4 . . . a3+d4+f#4 - a3+d4+f#4 . . . ", **STAB)
-    cluck = ("g5 . g5 . g5 . bb5 - - . g5 . f5 . d5 . "
-             "g5 . g5 . g5 . c6 - - . bb5 . g5 . f5 . "
-             "g5 . g5 . bb5 . eb6 - - . d6 . c6 . bb5 . "
-             "a5 . bb5 . a5 . f#5 - - . d5 . . . . . ")
-    s.line("lead", R(8, 16), cluck, hold=0.7, **SQLEAD)
-    s.line("lead", R(24, 32), cluck, hold=0.7, **SQLEAD)
-    s.line("lead", R(24, 32), cluck, 0.5, hold=0.7, shift=-12, **LEAD)
-    s.line("horn", R(16, 24),
-           "d5 - - - - . bb4 . c5 . d5 . f5 - - . "
-           "d5 - . c5 - . bb4 - g4 - - - . . . . "
-           "eb5 - - - - . d5 . c5 . bb4 . c5 - - . "
-           "d5 - - . a4 - - . d5 - - - - - . . ", **LEAD)
-    s.delay("lead", 3, 0.3, 0.25)
-    s.render("chicken_dinner", dict(drums=1.9, bass=1.5, lead=0.65, horn=0.75, stab=0.75),
-             ("bass", "stab"), dict(lead=0.15, horn=0.25, stab=0.2, drums=0.03))
+def arp(s, bars, prog, order, bus="pluck", gain=1.0, shift=12):
+    """Runs up and down the chord in sixteenths."""
+    for i, bar in enumerate(bars):
+        notes = [midi(n) for n in prog[i % len(prog)][1].split("+")]
+        for j, c in enumerate(order):
+            if c != ".":
+                k = int(c)
+                s.add(bus, bar * 16 + j, tone(notes[k % len(notes)] + 12 * (k // len(notes)) + shift, round(s.step * 0.8, 4), **PLUCK), gain)
 
 
-def mob_rules():
-    """Galloping synth-metal for the co-op waves, D minor, 160 BPM."""
-    s = Song(160, 40)
-    s.drums(R(0, 32), "X.xxX.xxX.xxX.xx", KICK, 0.9)
-    s.drums(R(32, 40), "X.....x.X.......", KICK_BIG)
-    s.drums(R(0, 32), "....X.......X...", SNARE_FAT)
-    s.drums(R(32, 40), "........X....... ........X.....xx", SNARE_FAT)
-    s.drums(R(0, 40), "X...x...X...x...", OHAT, 0.3, pan=0.3)
-    for b in R(0, 40, 4):
-        s.add("drums", b * 16, CRASH, 0.42)
-    for b in (7, 15, 23, 31, 39):
-        fill(s, b)
-    gal = ("d2+a2 . d2 d2 d2+a2 . d2 d2 d2+a2 . d2 d2 f2+c3 - e2+b2 - "
-           "d2+a2 . d2 d2 d2+a2 . d2 d2 bb1+f2 - - - c2+g2 - - - ")
-    slow = ("d2+a2 - - - - - - - f2+c3 - - - - - e2+b2 - "
-            "bb1+f2 - - - - - - - c2+g2 - - - - - c#2+g#2 - ")
-    s.line("gtr", R(0, 32), gal, hold=0.85, **GTR)
-    s.line("gtr", R(32, 40), slow, **GTR)
-    dist(s, "gtr", 4.5)
-    s.line("bass", R(0, 32), "d1 . d1 d1 d1 . d1 d1 d1 . d1 d1 f1 - e1 - "
-                             "d1 . d1 d1 d1 . d1 d1 bb0 - - - c1 - - - ", shift=12, **BASS)
-    s.line("bass", R(32, 40), "d1 - - - - - - - f1 - - - - - e1 - "
-                              "bb0 - - - - - - - c1 - - - - - c#1 - ", shift=12, **BASS)
-    anthem = ("d5 - - - a4 - d5 - f5 - - e5 - - d5 - "
-              "e5 - - - c5 - e5 - g5 - - f5 - - e5 - "
-              "f5 - - - d5 - f5 - a5 - - g5 - - f5 - "
-              "d5 - - - - - c#5 - d5 - - - - - . . ")
-    s.line("lead", R(8, 16), anthem, **LEAD)
-    s.line("lead", R(24, 40), anthem, **LEAD)
-    s.line("lead", R(24, 32), anthem, 0.45, shift=12, **SQLEAD)
-    shred = ("d5 f5 a5 f5 d5 f5 a5 f5 d5 f5 a5 f5 c5 e5 g5 e5 "
-             "d5 f5 a5 f5 d5 f5 a5 f5 bb4 d5 f5 d5 c5 e5 g5 e5 ")
-    s.line("pluck", R(16, 32), shred, **PLUCK)
-    s.delay("lead"); s.delay("pluck", 3, 0.35, 0.3)
-    s.render("mob_rules", dict(drums=1.9, gtr=0.95, bass=1.1, lead=0.85, pluck=0.5),
-             ("bass",), dict(lead=0.25, pluck=0.2, drums=0.06, gtr=0.05), 1.35)
+def beat(s, bars, hats=True, claps=True, big=False):
+    s.drums(bars, "X...X...X...X...", KICK_BIG if big else KICK)
+    if claps:
+        s.drums(bars, "....X.......X...", CLAP, 0.8)
+    if hats:
+        s.drums(bars, "..X...X...X...X.", OHAT, 0.36, bus="hats", pan=-0.15)
+        s.drums(bars, "x.xxx.xxx.xxx.xx", HAT, 0.2, bus="hats", pan=0.25)
 
 
-def mega():
-    """Half-time wobble for the giant boss, C minor, 140 BPM."""
-    s = Song(140, 32)
-    s.drums(R(0, 32), "X.....x......... X..x......x.....", KICK_BIG)
-    s.drums(R(0, 32), "........X....... ........X......o", SNARE_FAT)
-    s.drums(R(0, 32), "x..x..x.x..x..rr", HAT, 0.33, pan=0.25)
-    s.drums(R(16, 32), "..x...x...x...x.", OHAT, 0.22, pan=-0.3)
-    for b in R(0, 32, 8):
-        s.add("drums", b * 16, CRASH, 0.45)
-    for b in (15, 31):
-        fill(s, b)
-    beat = 140 / 60
-    w = dict(wave="saw", fc0=3800, fc1=160, d=2, s=0.95, detune=0.1, voices=3, res=0.9)
-    for b0 in R(0, 32, 4):
-        for bar, st, n, ln, rate in ((0, 0, "c2", 8, 2), (0, 8, "c2", 8, 4), (1, 0, "eb2", 6, 3), (1, 8, "f#2", 4, 4),
-                                     (1, 12, "f2", 4, 1), (2, 0, "c2", 8, 3), (2, 8, "bb1", 8, 2),
-                                     (3, 0, "ab1", 8, 4), (3, 8, "g1", 4, 2), (3, 12, "b1", 4, 8)):
-            s.add("wob", (b0 + bar) * 16 + st, tone(midi(n), round(ln * s.step * 0.94, 4), wob=beat * rate, **w))
-    dist(s, "wob", 2.6)
-    s.line("sub", R(0, 32), "c1 - - - - - . . c1 - - - - - . . eb1 - - - - . . . f#1 - - . f1 - - . "
-                            "c1 - - - - - . . bb0 - - - - - . . ab0 - - - - - . . g0 - - . b0 - - . ",
-           shift=12, wave="saw", fc0=140, fc1=110, d=1, s=0.9)
-    s.line("horn", R(8, 32),
-           "c4+g4+c5 - - - . . c4+g4 . . . . . . . . . "
-           "eb4+bb4+eb5 - - - . . . . f#4+c5+f#5 - - . f4+c5+f5 - - . "
-           "c4+g4+c5 - - - . . c4+g4 . bb3+f4+bb4 - - - . . . . "
-           "ab3+eb4+ab4 - - - - - . . g3+d4+g4 - - . b3+d4+g4 - - . ", **LEAD)
-    s.line("pluck", R(16, 32),
-           "c5 . eb5 . g5 . c6 . b5 . g5 . eb5 . d5 . "
-           "eb5 . g5 . bb5 . eb6 . c6 . f#5 . f5 . c5 . ", **PLUCK)
-    s.delay("pluck", 3, 0.45, 0.5)
-    s.render("mega", dict(drums=2.1, wob=1.2, sub=1.1, horn=0.8, pluck=0.55),
-             ("wob", "sub"), dict(horn=0.35, pluck=0.35, drums=0.07), 1.35)
+def mixdown(s, name, extra=None, drive=1.35):
+    g = dict(drums=2.3, hats=0.55, bass=0.95, sub=1.15, super=0.95, pluck=0.55, lead=0.95, pad=0.55, stab=0.7, fx=0.5, roll=0.8, acid=0.8)
+    g.update(extra or {})
+    s.render(name, g, ("bass", "sub", "super", "pad", "pluck", "stab", "lead", "acid"),
+             dict(super=0.3, pluck=0.4, lead=0.35, pad=0.4, stab=0.35, fx=0.3, roll=0.2, acid=0.15), drive)
 
 
-def warm_up():
-    """Menu groove: the Knuckle Sandwich hook, slowed to a head-nod. 100 BPM."""
-    s = Song(100, 24, swing=0.22)
-    s.drums(R(0, 24), "X......x..X..... X..x...x..X.....", KICK_BIG)
-    s.drums(R(0, 24), "....X.......X... ....X..o....X.o.", SNARE_FAT, 0.8)
-    s.drums(R(0, 24), "x.x.x.x.x.x.x.xr", HAT, 0.28, pan=0.25)
-    s.line("bass", R(0, 24),
-           "e2 - . e2 . g2 . . a2 - . g2 . e2 d2 . "
-           "e2 - . e2 . g2 . . b1 - . d2 . d#2 . . "
-           "c2 - . c2 . e2 . . g2 - . e2 . c2 . . "
-           "a1 - . a1 . c2 . . b1 - - . b1 . d#2 . ", **BASS)
-    dist(s, "bass", 1.5)
-    s.line("keys", R(0, 24),
-           "e3+g3+b3+d4 - - - - - . . . . e3+g3+b3 - . . . . "
-           "e3+g3+b3+d4 - - - - - . . . . d#3+f#3+a3 - - . . . "
-           "c3+e3+g3+b3 - - - - - . . . . c3+e3+g3 - . . . . "
-           "a3+c4+e4+g4 - - - - - . . b3+d#4+f#4+a4 - - - - . . . ", **PAD)
-    s.line("lead", R(8, 24),
-           "e5 - . g5 - . a5 . b5 - . a5 g5 . e5 . "
-           "d5 - . e5 - - - . . . . . b4 . d5 . "
-           "e5 - . g5 - . a5 . b5 - . d6 b5 . a5 . "
-           "g5 - a5 g5 e5 - - - f#5 - - - d#5 - - . ", **SQLEAD)
-    s.line("pluck", R(16, 24),
-           ". . b5 . . . g5 . . . b5 . . e6 . . ", **PLUCK)
-    s.delay("lead"); s.delay("pluck", 3, 0.45, 0.5)
-    s.render("warm_up", dict(drums=1.8, bass=1.4, keys=0.7, lead=0.55, pluck=0.4),
-             ("bass", "keys"), dict(lead=0.3, keys=0.2, pluck=0.4, drums=0.05), 1.1)
+def doors_open():
+    """The menu: warm deep house, 122 BPM."""
+    s = Song(122, 32)
+    prog = [("a1", "a3+c4+e4+g4"), ("a1", "a3+c4+e4+g4"), ("f1", "f3+a3+c4+e4"), ("g1", "g3+b3+d4+f4")]
+    beat(s, R(0, 32))
+    s.drums(R(8, 32), "...x..x....x..x.", BELL, 0.12, bus="hats", pan=0.4)
+    bassline(s, R(0, 32), prog, "x..x..x...o.x...")
+    for i, bar in enumerate(R(0, 32)):
+        for st in (3, 6, 10, 14)[:3 + i % 2]:
+            for n in prog[i % 4][1].split("+"):
+                s.add("stab", bar * 16 + st, tone(midi(n), 0.13, **STAB))
+    chords(s, R(8, 32), prog, "x---------------", (900, 1500), bus="pad")
+    arp(s, R(16, 32), prog, "0.2.1.3.0.4.2.1.")
+    s.delay("stab", 3, 0.45, 0.4)
+    s.delay("pluck", 3, 0.5, 0.5)
+    mixdown(s, "doors_open", dict(stab=0.8, pad=0.45), 1.15)
 
 
-TRACKS = dict(warm_up=warm_up, knuckle_sandwich=knuckle_sandwich, elbow_drop=elbow_drop,
-              chicken_dinner=chicken_dinner, mob_rules=mob_rules, mega=mega)
+def strobe():
+    """Uplifting trance, A minor, 138 BPM."""
+    s = Song(138, 64)
+    prog = [("a1", "a3+c4+e4+a4"), ("f1", "a3+c4+f4+a4"), ("c2", "g3+c4+e4+g4"), ("g1", "g3+b3+d4+g4")]
+    beat(s, R(0, 16) + R(32, 64))
+    bassline(s, R(0, 16) + R(32, 64), prog, "..xx..xx..xx..xo")
+    arp(s, R(0, 32), prog, "0213021302130214")
+    chords(s, R(8, 16), prog, "x.xx.x.xx.xx.x.x", (700, 2600), 0.7)
+    chords(s, R(16, 24), prog, "x---------------", (900, 1400), bus="pad")
+    chords(s, R(24, 32), prog, "x.x.x.x.x.x.x.x.", (700, 7000))
+    roll(s, 28, 4)
+    riser(s, 24, 8)
+    chords(s, R(32, 64), prog, "x.xx.xx.x.xx.xx.", (6500, 8500))
+    tune = ("e5 - - e5 - - d5 - c5 - - - d5 - e5 - "
+            "f5 - - f5 - - e5 - c5 - - - a4 - c5 - "
+            "e5 - - e5 - - g5 - e5 - - - d5 - c5 - "
+            "d5 - - d5 - - b4 - g4 - - - b4 - d5 - ")
+    s.line("lead", R(16, 24), tune, 0.7, **PLUCK)
+    s.line("lead", R(40, 64), tune, **LEAD)
+    arp(s, R(48, 64), prog, "0213021302130214", gain=0.8)
+    for b in (0, 32, 48):
+        s.add("drums", b * 16, CRASH, 0.5)
+    s.delay("lead", 3, 0.4, 0.35)
+    s.delay("pluck", 3, 0.45, 0.45)
+    mixdown(s, "strobe")
+
+
+def laser_floor():
+    """Driving trance, F sharp minor, 140 BPM."""
+    s = Song(140, 64)
+    prog = [("f#1", "f#3+a3+c#4+f#4"), ("f#1", "f#3+a3+c#4+e4"), ("d1", "f#3+a3+d4+f#4"), ("e1", "g#3+b3+e4+g#4")]
+    beat(s, R(0, 24) + R(32, 64))
+    bassline(s, R(0, 24) + R(32, 64), prog, ".xxx.xxx.xxx.xox")
+    arp(s, R(0, 64), prog, "0.12.3.10.42.3.1")
+    chords(s, R(8, 24), prog, "x..x..x..x..x.x.", (600, 3500), 0.8)
+    chords(s, R(24, 32), prog, "x---x---x-x-xxxx", (1200, 8000))
+    roll(s, 28, 4)
+    riser(s, 26, 6)
+    chords(s, R(32, 64), prog, "x..x..x..x..x.x.", (7000, 9000))
+    hook = ("c#5 - . c#5 - . a5 - g#5 - . e5 - . f#5 - "
+            "- - . c#5 - . a5 - g#5 - . e5 - . b4 - "
+            "a4 - . a4 - . f#5 - e5 - . d5 - . c#5 - "
+            "b4 - . b4 - . e5 - g#5 - - - b5 - - - ")
+    s.line("lead", R(32, 64), hook, **LEAD)
+    s.line("lead", R(48, 64), hook, 0.4, shift=12, **LEAD)
+    for b in (0, 32, 48):
+        s.add("drums", b * 16, CRASH, 0.5)
+    s.delay("lead", 3, 0.4, 0.35)
+    s.delay("pluck", 3, 0.5, 0.5)
+    mixdown(s, "laser_floor")
+
+
+def basement():
+    """Acid club techno, E minor, 132 BPM."""
+    s = Song(132, 48)
+    prog = [("e1", "e3+g3+b3+d4"), ("e1", "e3+g3+b3+d4"), ("e1", "e3+g3+b3+d4"), ("g1", "d3+g3+b3+d4")]
+    beat(s, R(0, 24) + R(28, 48), big=True)
+    bassline(s, R(0, 24) + R(28, 48), prog, "..x...x...x...x...x...x...x..xx.")
+    notes = "e2 e3 e2 g2 . e2 d3 e2 e2 b2 . e3 e2 g2 a2 b2".split()
+    for bar in range(48):
+        k = 0.5 - 0.5 * np.cos(2 * np.pi * bar / 24)
+        for j, n in enumerate(notes):
+            if n != ".":
+                fc = round(400 + 3600 * k + 500 * (j % 3), -2)
+                s.add("acid", bar * 16 + j, tone(midi(n), round(s.step * (1.3 if j % 5 == 0 else 0.7), 4), wave="saw", fc0=fc, fc1=fc * 0.25,
+                                                 fdec=0.09, d=0.2, s=0.6, r=0.03, res=2.2))
+    for bar in R(8, 24) + R(28, 48):
+        for st in (4, 7, 12):
+            for n in ("e3", "g3", "b3", "d4"):
+                s.add("stab", bar * 16 + st, tone(midi(n), 0.1, **STAB))
+    s.drums(R(12, 24) + R(28, 48), "..x..x..x.x..x..", BELL, 0.16, bus="hats", pan=0.4)
+    roll(s, 24, 4)
+    riser(s, 22, 6)
+    for b in (0, 28):
+        s.add("drums", b * 16, CRASH, 0.5)
+    s.delay("stab", 3, 0.5, 0.5)
+    s.delay("acid", 3, 0.3, 0.2)
+    mixdown(s, "basement", dict(acid=0.9, stab=0.55))
+
+
+def hands_up():
+    """Hands-up trance for co-op, D minor, 142 BPM."""
+    s = Song(142, 64)
+    prog = [("d1", "d3+a3+d4+f4"), ("a#0", "d3+a#3+d4+f4"), ("f1", "c3+a3+c4+f4"), ("c1", "c3+g3+c4+e4")]
+    beat(s, R(0, 24) + R(32, 64))
+    bassline(s, R(0, 24) + R(32, 64), prog, "..o...o...o...o.")
+    chords(s, R(0, 24), prog, "x.x.xx.x.x.xx.x.", (900, 4500), 0.8)
+    arp(s, R(8, 64), prog, "0123012301230124")
+    chords(s, R(24, 32), prog, "x---------------", (1000, 6000))
+    roll(s, 28, 4)
+    riser(s, 24, 8)
+    chords(s, R(32, 64), prog, "x.x.xx.x.x.xx.x.", (7000, 9000))
+    tune = ("d5 . d5 . f5 . d5 . a5 . . g5 . . f5 . "
+            "d5 . d5 . f5 . d5 . a#5 . . a5 . . g5 . "
+            "a5 . a5 . c6 . a5 . f5 . . g5 . . a5 . "
+            "g5 . g5 . e5 . c5 . e5 . . f5 . . e5 . ")
+    s.line("lead", R(16, 24) + R(32, 64), tune, hold=1.0, **LEAD)
+    s.line("lead", R(48, 64), tune, 0.5, shift=-12, hold=1.4, **LEAD)
+    for b in (0, 32, 48):
+        s.add("drums", b * 16, CRASH, 0.5)
+    s.delay("lead", 3, 0.4, 0.4)
+    s.delay("pluck", 3, 0.4, 0.35)
+    mixdown(s, "hands_up")
+
+
+def big_room():
+    """Bosses: pounding hard trance, C minor, 148 BPM."""
+    s = Song(148, 48)
+    prog = [("c1", "c3+g3+c4+d#4"), ("c1", "c3+g3+c4+d#4"), ("g#0", "c3+g#3+c4+d#4"), ("a#0", "d3+a#3+d4+f4")]
+    beat(s, R(0, 48), big=True)
+    s.drums(R(0, 48), "............x.x. ..........x.x.xx", SNARE_FAT, 0.45)
+    bassline(s, R(0, 48), prog, ".xxx.xxx.xxx.xxx")
+    chords(s, R(0, 16), prog, "x..x..x.x..x..x.", (900, 6000))
+    chords(s, R(16, 48), prog, "x..x..x.x..x..x.", (6000, 9000))
+    stab = ("c5 . . c5 . . c5 . d#5 . . d5 . . c5 . "
+            "c5 . . c5 . . c5 . g5 . . f5 . . d#5 . "
+            "c5 . . c5 . . c5 . g#5 . . g5 . . d#5 . "
+            "d5 . . d5 . . f5 . a#5 . . g5 . . d5 . ")
+    s.line("lead", R(8, 48), stab, hold=0.9, **LEAD)
+    arp(s, R(24, 48), prog, "0321032103210321", shift=24)
+    riser(s, 12, 4)
+    roll(s, 44, 4)
+    for b in (0, 16, 32):
+        s.add("drums", b * 16, CRASH, 0.55)
+    s.delay("lead", 3, 0.35, 0.3)
+    mixdown(s, "big_room", dict(drums=2.5), 1.5)
+
+
+TRACKS = dict(doors_open=doors_open, strobe=strobe, laser_floor=laser_floor,
+              basement=basement, hands_up=hands_up, big_room=big_room)
 
 if __name__ == "__main__":
     for t in sys.argv[1:] or TRACKS:

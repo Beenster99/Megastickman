@@ -8,7 +8,7 @@ func begin() -> void:
 	fight.spawn_players()
 	fight.say("SURVIVE!", Color(1, 0.85, 0.3))
 	Sound.say("fight")
-	Sound.music("mob_rules")
+	Sound.music("hands_up")
 	fight.wait(2.0, next_wave)
 
 
@@ -35,7 +35,7 @@ func on_wave(n: int) -> void:
 	if n % 5 == 0:
 		fight.say("MEGA STICKMAN!", Color(1, 0.3, 0.3))
 		Sound.say("boss")
-		Sound.music("mega")
+		Sound.music("big_room")
 	else:
 		super(n)
-		Sound.music("mob_rules")
+		Sound.music("hands_up")

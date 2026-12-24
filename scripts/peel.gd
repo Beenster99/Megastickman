@@ -16,6 +16,7 @@ static func place(at: Vector3, normal: Vector3, who: Fighter, side: int) -> void
 	p.team = side
 	p.position = at
 	Fx.stage.add_child(p)
+	Sound.play("squish", -4.0)
 
 
 func _ready() -> void:
@@ -24,7 +25,6 @@ func _ready() -> void:
 		var t := Weapons.box(self, Vector3(0.3, 0.05, 0.12), Color(1, 0.88, 0.2), Vector3(cos(a) * 0.14, 0.05, sin(a) * 0.14))
 		t.rotation = Vector3(0, -a, -0.3)
 	Weapons.ball(self, 0.08, Color(0.5, 0.35, 0.1), Vector3(0, 0.14, 0))
-	Sound.play("squish", -4.0)
 
 
 func _physics_process(dt: float) -> void:

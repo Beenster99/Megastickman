@@ -23,7 +23,7 @@ func begin() -> void:
 	fight.spawn_players()
 	fight.say("BOSS RUSH!", Color(1, 0.4, 0.3))
 	Sound.say("fight")
-	Sound.music("mega")
+	Sound.music("big_room")
 	fight.wait(2.2, _next_boss)
 
 
@@ -47,7 +47,7 @@ func _next_boss() -> void:
 	else:
 		fight.spawn_enemy(id, 1)
 	for i in 1 + fight.players.size() / 2:
-		fight.drop_item(Weapons.random_id(), Vector3(randf_range(-6, 6), fight.sky(), 0))
+		fight.drop_item(Weapons.random_id(), Vector3(randf_range(-10, 10), fight.sky(), 0))
 	_fighting = true
 
 
@@ -80,7 +80,7 @@ func tick(dt: float) -> void:
 		return
 	fight.say("BOSS DOWN!", Color(1, 0.85, 0.2))
 	for i in 1 + fight.players.size() / 2:
-		fight.drop_item("heal", Vector3(randf_range(-6, 6), fight.sky() - 2.0, 0))
+		fight.drop_item("heal", Vector3(randf_range(-10, 10), fight.sky() - 2.0, 0))
 	fight.wait(5.0, _next_boss)
 
 

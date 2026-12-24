@@ -45,18 +45,7 @@ static func _rail(who: Fighter, d: Dictionary, at: Vector3, dir: Vector2) -> voi
 		if near.distance_to(f.center()) < 0.75 * f.size:
 			f.take_hit({"from": who, "damage": d.damage * who.power, "knock": Vector2(dir.x * d.knock, dir.y * d.knock + 4.0),
 				"launch": true, "pos": near, "kind": "shot", "sfx": "kick1"})
-	var beam := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(at.distance_to(end), 0.16, 0.16)
-	b.material = Fx.flat(Color(0.45, 0.95, 1), 0.8)
-	beam.mesh = b
-	beam.position = (at + end) * 0.5
-	beam.rotation.z = atan2(dir.y, dir.x)
-	beam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	Fx.stage.add_child(beam)
-	var tw := beam.create_tween()
-	tw.tween_property(beam, "scale", Vector3(1, 0.01, 0.01), 0.3).set_ease(Tween.EASE_IN)
-	tw.tween_callback(beam.queue_free)
+	Fx.beam(at, end)
 	Fx.flash(end, Color(0.5, 0.95, 1, 0.9), 0.9, 0.2)
 	Fx.burst(end, Color(0.6, 0.95, 1), 16, 12.0, 0.09)
 	Fx.add_shake(0.5)
@@ -132,7 +121,7 @@ func _physics_process(dt: float) -> void:
 		_touch_wall(wall)
 		return
 	global_position = end
-	if absf(end.x) > 40.0 or absf(end.y - Fx.stage.camera.position.y) > 34.0:
+	if absf(end.x) > 48.0 or absf(end.y - Fx.stage.camera.position.y) > 34.0:
 		queue_free()
 
 
