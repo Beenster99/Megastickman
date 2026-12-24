@@ -4,15 +4,24 @@ extends Node3D
 
 signal finished(result: Dictionary)
 
-const COLORS := [Color(1, 0.48, 0.1), Color(0.12, 0.72, 1), Color(0.45, 0.88, 0.2), Color(1, 0.32, 0.72)]
+const COLORS := [Color(1, 0.76, 0.2), Color(0.32, 0.66, 1), Color(1, 0.34, 0.28), Color(0.45, 0.88, 0.36)]
 const BOT_NAMES := ["Noodle", "Sir Flops", "Twiggy", "Bendy Wendy", "Limbs McGee", "Captain Wobble", "Knees", "Spaghetti Steve"]
 const TRACKS := ["knuckle_sandwich", "elbow_drop", "chicken_dinner"]
 const ENEMIES := {
-	"thug": {"name": "Thug", "hp": 42.0, "speed": 0.78, "power": 0.6, "skill": 0.15, "style": "brawler", "color": Color(0.5, 0.5, 0.58), "accessory": "band"},
-	"ninja": {"name": "Ninja", "hp": 36.0, "speed": 1.08, "power": 0.65, "skill": 0.55, "style": "kicker", "color": Color(0.42, 0.28, 0.6), "accessory": "ninja"},
-	"gunner": {"name": "Gunner", "hp": 38.0, "speed": 0.75, "power": 0.55, "skill": 0.25, "style": "brawler", "color": Color(0.55, 0.62, 0.35), "accessory": "helmet"},
-	"bruiser": {"name": "Bruiser", "hp": 115.0, "speed": 0.62, "power": 0.8, "skill": 0.35, "style": "grappler", "color": Color(0.62, 0.25, 0.25), "accessory": "band", "size": 1.38},
-	"boss": {"name": "MEGA STICKMAN", "hp": 260.0, "speed": 0.66, "power": 0.85, "skill": 0.55, "style": "kicker", "color": Color(0.24, 0.2, 0.3), "accessory": "crown", "size": 2.1, "toughness": 1.6},
+	"thug": {"name": "Thug", "points": 100, "hp": 42.0, "speed": 0.78, "power": 0.6, "skill": 0.15, "style": "brawler", "color": Color(0.62, 0.62, 0.68), "accessory": ""},
+	"ninja": {"name": "Ninja", "points": 150, "hp": 36.0, "speed": 1.08, "power": 0.65, "skill": 0.55, "style": "kicker", "color": Color(0.42, 0.28, 0.6), "accessory": "ninja"},
+	"gunner": {"name": "Gunner", "points": 150, "hp": 38.0, "speed": 0.75, "power": 0.55, "skill": 0.25, "style": "brawler", "color": Color(0.55, 0.62, 0.35), "accessory": "helmet"},
+	"bruiser": {"name": "Bruiser", "points": 300, "hp": 115.0, "speed": 0.62, "power": 0.8, "skill": 0.35, "style": "grappler", "color": Color(0.62, 0.25, 0.25), "accessory": "band", "size": 1.38},
+	"guard": {"name": "Guard", "points": 100, "hp": 46.0, "speed": 0.8, "power": 0.6, "skill": 0.3, "style": "grappler", "color": Color(0.25, 0.36, 0.62), "accessory": "cap"},
+	"fox": {"name": "Fox", "points": 100, "hp": 38.0, "speed": 0.9, "power": 0.5, "skill": 0.2, "style": "brawler", "color": Color(0.95, 0.42, 0.12), "accessory": "fox"},
+	"vixen": {"name": "Vixen", "points": 150, "hp": 40.0, "speed": 1.05, "power": 0.55, "skill": 0.5, "style": "kicker", "color": Color(0.8, 0.22, 0.16), "accessory": "fox"},
+	"bigfox": {"name": "Big Bad Fox", "points": 400, "hp": 125.0, "speed": 0.66, "power": 0.75, "skill": 0.35, "style": "grappler", "color": Color(0.6, 0.24, 0.1), "accessory": "fox", "size": 1.45},
+	"boss": {"name": "MEGA STICKMAN", "points": 2000, "boss": true, "hp": 260.0, "speed": 0.66, "power": 0.85, "skill": 0.55, "style": "kicker", "color": Color(0.24, 0.2, 0.3), "accessory": "crown", "size": 2.1, "toughness": 1.6},
+	"bertha": {"name": "BIG BERTHA", "points": 1000, "boss": true, "trick": "bertha", "hp": 230.0, "speed": 0.55, "power": 0.8, "skill": 0.3, "style": "grappler", "color": Color(0.9, 0.45, 0.6), "accessory": "band", "size": 1.9, "toughness": 1.5},
+	"salt": {"name": "SALT", "points": 700, "boss": true, "hp": 110.0, "speed": 1.1, "power": 0.7, "skill": 0.55, "style": "kicker", "color": Color(0.92, 0.92, 0.96), "accessory": "ninja", "size": 1.12},
+	"pepper": {"name": "PEPPER", "points": 700, "boss": true, "hp": 110.0, "speed": 1.1, "power": 0.7, "skill": 0.55, "style": "brawler", "color": Color(0.2, 0.2, 0.24), "accessory": "ninja", "size": 1.12},
+	"gunther": {"name": "GUNTHER GATLING", "points": 1200, "boss": true, "trick": "gunther", "hp": 220.0, "speed": 0.6, "power": 0.5, "skill": 0.4, "style": "brawler", "color": Color(0.45, 0.52, 0.28), "accessory": "helmet", "size": 1.42, "toughness": 1.2},
+	"void": {"name": "DOCTOR VOID", "points": 1400, "boss": true, "trick": "void", "hp": 210.0, "speed": 0.95, "power": 0.75, "skill": 0.6, "style": "kicker", "color": Color(0.45, 0.15, 0.7), "accessory": "crown", "size": 1.25, "toughness": 1.1},
 }
 
 var mode := "versus"
@@ -32,16 +41,29 @@ var banner_color := Color.WHITE
 var round_time := 0.0
 var wipe := 1.0
 var camera: Camera3D
-var boss: Fighter
+var bosses: Array[Fighter] = []
+## The rules of the co-op mode being played, or null in versus.
+var rules: CoopMode
+var coop := "survival"
+## Someone on the players' side who is not a player, such as the chicken.
+var guest: Fighter
+## Whether the players are joined by ropes.
+var roped := false
+var over := false
+var hud_left := ""
+var hud_tip := ""
+## True when another computer runs this match and this one only shows it.
+var remote := false
+## Counts arenas, so that a remote copy knows when to build the next one.
+var epoch := 0
 
 var _bag: Array = []
 var _drop_wait := 3.0
-var _to_spawn: Array[String] = []
-var _spawn_wait := 0.0
-var _over := false
 var _reviving := {}
 var _cam_at := Vector3(0, 3, 26)
 var _elapsed := 0.0
+var _next_id := 0
+var _ropes: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -76,25 +98,24 @@ func _ready() -> void:
 	env.glow_hdr_threshold = 1.15
 	we.environment = env
 	add_child(we)
+	if remote:
+		return
 	if mode == "coop":
-		_build_arena(_next_arena())
-		_spawn_players()
-		_say("SURVIVE!", Color(1, 0.85, 0.3))
-		Sound.say("fight")
-		Sound.music("mob_rules")
+		rules = CoopMode.make(coop)
+		rules.fight = self
 		live = true
-		_wait(2.0, _next_wave)
+		rules.begin()
 	else:
 		_new_round()
 
 
-func _wait(seconds: float, then: Callable) -> void:
+func wait(seconds: float, then: Callable) -> void:
 	get_tree().create_timer(seconds, false, false, true).timeout.connect(func() -> void:
 		if is_inside_tree() and not is_queued_for_deletion():
 			then.call())
 
 
-func _say(text: String, tint := Color.WHITE) -> void:
+func say(text: String, tint := Color.WHITE) -> void:
 	banner = text
 	banner_age = 0.0
 	banner_color = tint
@@ -113,7 +134,12 @@ func _next_arena() -> String:
 	return _bag.pop_front()
 
 
-func _build_arena(id: String) -> void:
+func build_next_arena() -> void:
+	build_arena(_next_arena())
+
+
+func build_arena(id: String) -> void:
+	epoch += 1
 	if arena:
 		remove_child(arena)
 		arena.queue_free()
@@ -143,8 +169,10 @@ func on_one_way(f: Fighter) -> bool:
 
 # ---- fighters --------------------------------------------------------------
 
-func _add_fighter(f: Fighter, at: Vector3) -> void:
+func add_fighter(f: Fighter, at: Vector3) -> void:
 	f.match_node = self
+	_next_id += 1
+	f.net_id = _next_id
 	add_child(f)
 	f.spawn(at)
 	f.face = -signf(at.x) if absf(at.x) > 0.1 else 1.0
@@ -152,7 +180,7 @@ func _add_fighter(f: Fighter, at: Vector3) -> void:
 	fighters.append(f)
 
 
-func _spawn_players() -> void:
+func spawn_players() -> void:
 	players.clear()
 	var spots := arena.spawn_points(roster.size())
 	if mode != "coop":
@@ -172,7 +200,7 @@ func _spawn_players() -> void:
 			f.hurt.connect(func(_v: Fighter, amount: float) -> void: h.rumble(clampf(amount / 20.0, 0.1, 1.0)))
 		if mode == "coop":
 			f.max_hp = 150.0
-		_add_fighter(f, spots[i])
+		add_fighter(f, spots[i])
 		players.append(f)
 
 
@@ -184,6 +212,11 @@ func _clear_fighters() -> void:
 	players.clear()
 
 
+## The height that things drop in from.
+func sky() -> float:
+	return _cam_at.y + _cam_at.z * 0.3 + 1.5 if arena.def.has("tall") else arena.def.bounds[3] + 0.5
+
+
 func standing(side_of_players := true) -> int:
 	var n := 0
 	for f in fighters:
@@ -193,19 +226,21 @@ func standing(side_of_players := true) -> int:
 
 
 func _on_died(f: Fighter, killer: Fighter) -> void:
-	Fx.word(f.center(), "K.O.!", f.color.lightened(0.3), 1.5)
-	if mode == "coop":
+	if rules:
+		if over:
+			return
 		if f.team != 0:
-			score += {"Thug": 100, "Ninja": 150, "Gunner": 150, "Bruiser": 300}.get(f.title, 2000)
-			if f == boss:
-				boss = null
+			score += f.get_meta("points", 100)
+			if f in bosses and coop == "survival":
+				bosses.erase(f)
 				Fx.slow(1.4, 0.2)
 				Sound.say("ko")
-				_say("BOSS DOWN!", Color(1, 0.85, 0.2))
-				drop_item("heal", Vector3(-3, 9, 0))
-				drop_item("mega", Vector3(3, 9, 0))
-			elif killer and randf() < 0.12:
+				say("BOSS DOWN!", Color(1, 0.85, 0.2))
+				drop_item("heal", Vector3(-3, sky() - 2.0, 0))
+				drop_item("mega", Vector3(3, sky() - 2.0, 0))
+			elif killer and not f in bosses and randf() < 0.12:
 				drop_item("heal", f.center() + Vector3(0, 1, 0))
+		rules.died(f, killer)
 		return
 	if not live:
 		return
@@ -215,9 +250,9 @@ func _on_died(f: Fighter, killer: Fighter) -> void:
 			left.append(o)
 	if left.size() <= 1:
 		live = false
-		Fx.slow(1.1, 0.22)
+		Fx.slow(0.5, 0.35)
 		# Give the survivor a moment: a double K.O. is still possible.
-		_wait(1.1, _end_round)
+		wait(0.7, _end_round)
 
 
 # ---- versus ----------------------------------------------------------------
@@ -226,19 +261,13 @@ func _new_round() -> void:
 	round_no += 1
 	round_time = 0.0
 	_clear_fighters()
-	_build_arena(_next_arena())
-	_spawn_players()
+	build_arena(_next_arena())
+	spawn_players()
 	Sound.music("warm_up" if mode == "demo" else TRACKS[(round_no - 1) / 2 % TRACKS.size()])
 	if mode == "demo":
 		live = true
 		return
-	var match_point: bool = wins.max() == target_wins - 1
-	_say("FINAL ROUND?" if match_point else arena.def.name.to_upper(), Color(1, 0.95, 0.8))
-	_wait(0.9, func() -> void:
-		live = true
-		_say("FIGHT!", Color(1, 0.8, 0.2))
-		Sound.say("fight")
-		Sound.play("bell", -4.0, 0.0))
+	wait(0.45, func() -> void: live = true)
 
 
 func _end_round() -> void:
@@ -249,116 +278,113 @@ func _end_round() -> void:
 	if mode != "demo":
 		if winner >= 0:
 			wins[winner] += 1
-			_say("%s WINS" % players[winner].title.to_upper(), COLORS[winner].lightened(0.25))
-			Sound.say("ko")
+			say("%s WINS" % players[winner].title.to_upper(), COLORS[winner].lightened(0.25))
 		else:
-			_say("DOUBLE K.O.!", Color(1, 0.4, 0.4))
-			Sound.say("double")
+			say("NOBODY WINS", Color(0.9, 0.9, 0.95))
 		if winner >= 0 and wins[winner] >= target_wins:
-			_over = true
-			_wait(2.2, func() -> void:
-				Sound.say("win")
+			over = true
+			wait(2.2, func() -> void:
 				finished.emit({"mode": mode, "winner": winner, "name": roster[winner].name, "wins": wins.duplicate()}))
 			return
-	_wait(1.7, _new_round)
+	wait(1.1, _new_round)
 
 
 # ---- co-op -----------------------------------------------------------------
 
-func _next_wave() -> void:
-	if _over:
+## Ends a co-op game, won or lost, and shows the results.
+func finish(won: bool, title: String, line: String) -> void:
+	if over:
 		return
-	wave += 1
-	if wave > 1 and (wave - 1) % 5 == 0:
-		_change_coop_arena()
-	for f in players:
-		if not f.alive():
-			f.revive(0.6)
-			f.limbs[0].linear_velocity.y = 6.0
-	_to_spawn.clear()
-	var crowd := 2 + wave + (players.size() - 1) * 2
-	if wave % 5 == 0:
-		_to_spawn.append("boss")
-		crowd = int(crowd * 0.45)
-		_say("MEGA STICKMAN!", Color(1, 0.3, 0.3))
-		Sound.say("boss")
-		Sound.music("mega")
-	else:
-		_say("WAVE %d" % wave, Color(1, 0.85, 0.3))
-		if wave > 1:
-			Sound.say("wave")
-		Sound.music("mob_rules")
-	Sound.play("wave", -2.0, 0.0)
-	var pool: Array[String] = ["thug", "thug", "thug"]
-	if wave >= 2: pool.append_array(["ninja", "thug"])
-	if wave >= 3: pool.append_array(["gunner", "ninja"])
-	if wave >= 4: pool.append_array(["bruiser", "gunner"])
-	if wave >= 7: pool.append_array(["bruiser", "ninja", "gunner"])
-	for i in crowd:
-		_to_spawn.append(pool.pick_random())
-	_spawn_wait = 0.8
+	over = true
+	live = false
+	Fx.slow(1.2, 0.25)
+	say(title, Color(0.6, 1, 0.5) if won else Color(1, 0.35, 0.35))
+	Sound.say("win" if won else "gameover")
+	wait(3.0, func() -> void: finished.emit({"mode": mode, "coop": coop, "won": won, "title": title, "line": line,
+		"wave": wave, "score": score}))
 
 
 ## Bad guys take turns: only a couple may swing at the same player at once.
 func may_attack(f: Fighter, target: Fighter) -> bool:
-	if mode != "coop" or f.team == 0 or f == boss:
+	if not rules or f.team == 0 or f in bosses:
 		return true
 	var busy := 0
 	for o in fighters:
 		if o != f and o.team == f.team and o.alive() and (o.brain as AiBrain).is_attacking(target):
 			busy += 1
-	return busy < 1 + wave / 4
+	return busy < rules.turns()
 
 
-func _change_coop_arena() -> void:
+func drop_out(f: Fighter) -> void:
+	fighters.erase(f)
+	bosses.erase(f)
+	f.remove_from_group("fighters")
+	f.queue_free()
+
+
+func sweep_enemies() -> void:
 	for f in fighters.duplicate():
 		if f.team != 0:
-			fighters.erase(f)
-			f.remove_from_group("fighters")
-			f.queue_free()
-	_build_arena(_next_arena())
-	var spots := arena.spawn_points(players.size())
-	for i in players.size():
-		var f := players[i]
+			drop_out(f)
+
+
+## Moves the players to their starting places in a new arena.
+func line_up_players() -> void:
+	var team: Array[Fighter] = players.duplicate()
+	if guest:
+		team.append(guest)
+	var spots := arena.spawn_points(team.size())
+	for i in team.size():
+		var f := team[i]
 		if f.is_down():
-			for b in f.limbs:
-				b.position += spots[i] + Vector3(0, 2, 0) - f.center()
-				b.reset_physics_interpolation()
+			_carry_to(f, spots[i] + Vector3(0, 2, 0))
 		else:
+			f._release()
 			f.mover.global_position = spots[i]
+			f.mover.velocity = Vector3.ZERO
 			f._snap_to_pose()
 		f._oneway_ignored.clear()
 
 
+func _carry_to(f: Fighter, at: Vector3) -> void:
+	var by := at - f.center()
+	for b in f.limbs:
+		b.position += by
+		b.linear_velocity = Vector3.ZERO
+		b.gravity_scale = 1.0
+		b.reset_physics_interpolation()
+
+
+func change_arena() -> void:
+	sweep_enemies()
+	build_next_arena()
+	line_up_players()
+
+
+func bring_back(f: Fighter, fraction: float) -> void:
+	var c := f.center()
+	if c.y < arena.def.bounds[2] or c.y < arena.lava_y or absf(c.x) > 15.0:
+		_carry_to(f, rules.way_back())
+	f.revive(fraction)
+	f.limbs[0].linear_velocity.y = 6.0
+
+
+func bring_everyone_back(fraction: float) -> void:
+	for f in players:
+		if not f.alive():
+			bring_back(f, fraction)
+
+
 func _tick_coop(dt: float) -> void:
-	_spawn_wait -= dt
-	var foes := standing(false)
-	var cap := 4 + players.size()
-	if not _to_spawn.is_empty() and _spawn_wait <= 0.0 and foes < cap:
-		_spawn_enemy(_to_spawn.pop_front())
-		_spawn_wait = maxf(0.35, 1.3 - wave * 0.06)
+	rules.tick(dt)
 	for f in fighters.duplicate():
 		# Sweep up knocked-out enemies so the floor stays clear.
-		if f.team != 0 and f.state == Fighter.DEAD and f._state_time > 4.0:
+		if f.team != 0 and f.state == Fighter.DEAD and f._state_time > 4.0 and not f in bosses:
 			Fx.burst(f.center(), Color(1, 1, 1), 14, 4.0, 0.18, Vector3.UP, 180.0, 0.6, -2.0, true)
-			fighters.erase(f)
-			f.remove_from_group("fighters")
-			f.queue_free()
+			drop_out(f)
 	_tick_revives(dt)
-	if standing(true) == 0:
-		_over = true
-		live = false
-		Fx.slow(1.2, 0.25)
-		_say("GAME OVER", Color(1, 0.35, 0.35))
-		Sound.say("gameover")
-		_wait(2.8, func() -> void: finished.emit({"mode": mode, "wave": wave, "score": score}))
-	elif wave > 0 and _to_spawn.is_empty() and foes == 0 and _spawn_wait < 0.0:
-		_spawn_wait = 999.0
-		score += wave * 250
-		_say("WAVE CLEAR!", Color(0.6, 1, 0.5))
-		Sound.play("heal")
-		drop_item("heal", Vector3(randf_range(-4, 4), 9, 0))
-		_wait(3.0, _next_wave)
+	if players.all(func(f: Fighter) -> bool: return not f.alive()):
+		finish(false, "GAME OVER", rules.epitaph())
 
 
 ## Hold grab beside a knocked-out friend to bring them back.
@@ -385,7 +411,21 @@ func revive_progress(f: Fighter) -> float:
 	return _reviving.get(f, 0.0)
 
 
-func _spawn_enemy(kind: String) -> void:
+## Where a friendly bot should go right now, or null to pick its own fight.
+func errand(f: Fighter) -> Variant:
+	if not rules or f.team != 0 or f == guest:
+		return null
+	var nearest: Variant = null
+	var best := 14.0
+	for d in players:
+		var gap := d.center().distance_to(f.center())
+		if not d.alive() and gap < best and d.center().y > arena.lava_y and d.center().y > arena.def.bounds[2]:
+			best = gap
+			nearest = d.center()
+	return nearest if nearest != null else rules.errand(f)
+
+
+func spawn_enemy(kind: String, level: int, at := Vector3.INF) -> Fighter:
 	var e: Dictionary = ENEMIES[kind]
 	var f := Fighter.new()
 	f.title = e.name
@@ -395,32 +435,36 @@ func _spawn_enemy(kind: String) -> void:
 	f.accessory = e.accessory
 	f.size = e.get("size", 1.0)
 	f.base_size = f.size
-	var tougher := 1.0 + (wave - 1) * 0.035
-	f.max_hp = e.hp * tougher
-	if kind == "boss":
+	f.max_hp = e.hp * (1.0 + (level - 1) * 0.035)
+	if e.get("boss", false):
 		f.max_hp *= 0.6 + 0.25 * players.size()
-		boss = f
+		bosses.append(f)
 	f.speed = e.speed
-	f.power = e.power * (1.0 + (wave - 1) * 0.025)
+	f.power = e.power * (1.0 + (level - 1) * 0.025)
 	f.toughness = e.get("toughness", 1.0)
 	f.set_meta("no_orbs", true)
-	var b := AiBrain.new(minf(0.85, e.skill + wave * 0.02), e.style)
-	b.likes_weapons = kind in ["thug", "gunner"] and wave > 1
+	f.set_meta("points", e.points)
+	var skill := minf(0.85, e.skill + level * 0.02)
+	var b := AiBrain.new(skill, e.style) if not e.has("trick") else BossRushMode.BossBrain.new(skill, e.style, e.trick)
+	b.likes_weapons = kind in ["thug", "gunner", "guard", "vixen"] and level > 1
 	f.brain = b
-	var spots := arena.spawn_points(6)
-	var at: Vector3 = spots.pick_random()
-	at.y += 6.5
-	_add_fighter(f, at)
+	if at == Vector3.INF:
+		at = arena.spawn_points(6).pick_random() + Vector3(0, 6.5, 0)
+	add_fighter(f, at)
 	Fx.flash(at + Vector3(0, 1, 0), Color(1, 1, 1, 0.8), 1.4 * f.size, 0.25)
 	Sound.play("drop", -9.0)
 	if kind == "gunner":
 		f.equip(["pistol", "uzi", "shotgun", "banana"].pick_random())
+	return f
 
 
 # ---- drops -----------------------------------------------------------------
 
-func drop_item(id: String, at: Vector3) -> void:
-	var p := Pickup.make(id)
+## With a velocity it is tossed out; without one it floats down on a parachute.
+func drop_item(id: String, at: Vector3, v := Vector2.INF) -> void:
+	var p := Pickup.make(id, -1, v == Vector2.INF)
+	if v != Vector2.INF:
+		p.linear_velocity = Vector3(v.x, v.y, 0)
 	p.position = Vector3(at.x, at.y, 0)
 	add_child(p)
 
@@ -439,11 +483,11 @@ func drop_pickup(id: String, at: Vector3, v: Vector2, rounds: int, thrower: Figh
 	add_child(p)
 
 
-func nearest_pickup(at: Vector3, reach: float) -> Pickup:
+func nearest_pickup(at: Vector3, reach: float, loot := true) -> Pickup:
 	var best: Pickup = null
 	var best_d := reach
 	for p: Pickup in get_tree().get_nodes_in_group("pickups"):
-		if p.is_queued_for_deletion() or not p.is_weapon() or int(p.get_meta("ammo")) <= 0:
+		if p.is_queued_for_deletion() or not p.is_weapon() or int(p.get_meta("ammo")) <= 0 or (p.item == "loot" and not loot):
 			continue
 		var d := p.global_position.distance_to(at)
 		if d < best_d:
@@ -460,7 +504,7 @@ func _tick_drops(dt: float) -> void:
 	_drop_wait = randf_range(4.5, 7.5) if not rush else 1.6
 	if get_tree().get_nodes_in_group("pickups").size() >= (5 if not rush else 9):
 		return
-	var spots := arena.spawn_points(7)
+	var spots := arena.spawn_points(7, _cam_at.y - 6.0)
 	var at: Vector3 = spots.pick_random()
 	var roll := randf()
 	var id := Weapons.random_id()
@@ -468,17 +512,19 @@ func _tick_drops(dt: float) -> void:
 		id = "mega"
 	elif roll < 0.14:
 		id = "heal"
-	drop_item(id, Vector3(at.x + randf_range(-1, 1), arena.def.bounds[3] + 0.5, 0))
+	drop_item(id, Vector3(at.x + randf_range(-1, 1), sky(), 0))
 	Sound.play("drop", -6.0)
 
 
 # ---- every tick ------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
+	if remote:
+		return
 	if live:
 		round_time += dt
 		_tick_drops(dt)
-		if mode == "coop":
+		if rules:
 			_tick_coop(dt)
 		elif round_time > 75.0:
 			# Nobody gets to hide forever.
@@ -493,8 +539,7 @@ func _physics_process(dt: float) -> void:
 				if mode == "coop" and f.team == 0 and f.hp > 30.0:
 					f.invincible = 0.0
 					f._lose_hp(30.0, null)
-					var spots := arena.spawn_points(5)
-					f.respawn(spots[2] + Vector3(0, 6, 0))
+					f.respawn(rules.way_back())
 					Fx.word(f.center(), "-30", Color(1, 0.4, 0.4), 1.0)
 					continue
 				Fx.burst(Vector3(clampf(c.x, -16, 16), maxf(c.y, b[2]), 0), f.color, 24, 16.0, 0.25, Vector3.UP, 35.0, 0.9, 14.0, true)
@@ -509,15 +554,50 @@ func _process(dt: float) -> void:
 	banner_age += dt / maxf(0.05, Engine.time_scale)
 	_elapsed += dt
 	wipe = maxf(0.0, wipe - dt * 2.8)
+	if roped:
+		_draw_ropes()
 	_aim_camera(dt)
 
 
+func _draw_ropes() -> void:
+	while _ropes.size() < (players.size() - 1) * 12:
+		var m := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.055
+		c.bottom_radius = 0.055
+		c.height = 1.0
+		c.radial_segments = 6
+		c.material = Toon.make(Color(0.95, 0.8, 0.5), 0.02)
+		m.mesh = c
+		m.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(m)
+		_ropes.append(m)
+	for i in players.size() - 1:
+		var a := players[i].waist()
+		var b := players[i + 1].waist()
+		var sag := maxf(0.0, ChainedMode.SLACK - a.distance_to(b)) * 0.42
+		var last := a
+		for k in 12:
+			var t := (k + 1) / 12.0
+			var at := a.lerp(b, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+			var m := _ropes[i * 12 + k]
+			var d := at - last
+			m.visible = d.length() > 0.001 and d.length() < 4.0
+			if m.visible:
+				m.global_transform = Transform3D(Basis(Vector3.BACK, atan2(d.y, d.x) - PI * 0.5).scaled_local(Vector3(1, d.length() * 1.06, 1)), (at + last) * 0.5 + Vector3(0, 0, 0.12))
+			last = at
+
+
 func _aim_camera(dt: float) -> void:
+	if not arena:
+		return
 	var b: Array = arena.def.bounds
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
 	for f in fighters:
-		if not f.alive() and not (f.team == 0 and mode == "coop") and live:
+		if f.team != 0 and arena.def.has("tall"):
+			continue
+		if not f.alive() and not (f.team == 0 and mode == "coop" and not arena.def.has("tall")) and live:
 			continue
 		var c := f.center()
 		var p := Vector2(clampf(c.x, b[0] - 2, b[1] + 2), clampf(c.y, b[2] + 2, b[3]))
@@ -531,7 +611,7 @@ func _aim_camera(dt: float) -> void:
 	var tan_v := tan(deg_to_rad(camera.fov * 0.5))
 	var need := maxf((hi.y - lo.y + 2.4) * 0.5 / tan_v, (hi.x - lo.x + 3.5) * 0.5 / (tan_v * aspect))
 	var dist := clampf(need, 13.0, 31.0)
-	mid = mid.lerp(Vector2((b[0] + b[1]) * 0.5, 2.6), 0.3)
+	mid = mid.lerp(Vector2((b[0] + b[1]) * 0.5, mid.y + 2.0 if arena.def.has("tall") else 2.6), 0.3)
 	mid.y -= dist * 0.03
 	var want := Vector3(mid.x, mid.y, dist)
 	var k := 1.0 - exp(-dt / maxf(0.2, Engine.time_scale) * 4.5)
@@ -540,6 +620,7 @@ func _aim_camera(dt: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var jolt := Vector3(sin(t * 61.0) + sin(t * 97.0), sin(t * 71.0) + sin(t * 113.0), 0) * s * 0.5
 	camera.position = _cam_at + Vector3(0, dist_lift(), 0) + jolt
+	arena.follow(camera.position.y)
 	camera.rotation = Vector3(-0.07, 0, sin(t * 83.0) * s * 0.018)
 
 

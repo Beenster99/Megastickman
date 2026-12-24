@@ -63,11 +63,11 @@ func _go() -> void:
 	ui._wins = 1
 	await _tap(KEY_ENTER)
 	_expect("fight starts", ui.screen == "hud" and main.fight.mode == "versus" and main.fight.players.size() == 4)
-	await _real(1200)
-	var me: Fighter = main.fight.players[0]
-	var p2: Fighter = main.fight.players[1]
 	for f: Fighter in main.fight.players.slice(2):
 		f.brain = null
+	await _real(800)
+	var me: Fighter = main.fight.players[0]
+	var p2: Fighter = main.fight.players[1]
 	_key(KEY_LEFT); await _ticks(30)
 	_expect("arrow keys steer player 2 only", p2.ctl.move.x == -1.0 and me.ctl.move.x == 0.0)
 	_key(KEY_LEFT, false)
@@ -99,10 +99,21 @@ func _go() -> void:
 	await _real(300)
 	await _tap(KEY_ENTER)
 	_expect("co-op starts solo", main.fight.mode == "coop" and main.fight.players.size() == 1)
+	_expect("co-op is survival by default", main.fight.coop == "survival")
 	await _real(3500)
 	_expect("wave 1 brings bad guys", main.fight.wave == 1 and main.fight.standing(false) > 0)
 	main.fight.players[0].die()
 	await _real(4000)
 	_expect("co-op results", ui.screen == "results" and ui.result.get("wave") == 1)
+	main.show_menu()
+	await _real(300)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_ENTER)
+	await _real(300)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_RIGHT); await _tap(KEY_RIGHT)
+	await _tap(KEY_UP)
+	await _tap(KEY_ENTER)
+	_expect("the mode picker starts Lava Climb", main.fight.coop == "climb" and main.fight.arena.def.has("tall"))
 	print("FLOW ", "OK" if _fails == 0 else "%d FAILED" % _fails)
 	get_tree().quit(_fails)

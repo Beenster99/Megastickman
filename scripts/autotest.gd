@@ -7,7 +7,7 @@ extends Node
 
 var main: Node
 var opt := {"mode": "versus", "bots": "4", "seconds": "30", "shots": "", "every": "1.0", "arena": "", "skill": "0.6",
-	"wave": "0", "screen": "hud", "weapon": "", "seed": "1", "show": ""}
+	"wave": "0", "screen": "hud", "weapon": "", "seed": "1", "show": "", "coop": "survival"}
 var _t := 0.0
 var _round := 1
 var _seen_hits := 0
@@ -39,10 +39,9 @@ func _ready() -> void:
 		for id: String in Arena.ARENAS.keys():
 			if id != opt.arena:
 				_hide_arena(id)
-	main.start_fight(opt.mode, roster, 99)
+	main.start_fight(opt.mode, roster, 99, opt.coop)
 	if opt.wave != "0":
 		main.fight.wave = int(opt.wave) - 1
-		main.fight._spawn_wait = 99.0
 	main.ui.open(opt.screen)
 	if opt.screen == "lobby":
 		main.ui._open_lobby(opt.mode if opt.mode != "demo" else "versus")
@@ -96,11 +95,11 @@ const SHOWS := {
 func _stage_show() -> void:
 	var fight: Fight = main.fight
 	fight._clear_fighters()
-	fight._build_arena("dojo")
+	fight.build_arena("dojo")
 	fight._bag = ["dojo"]
 	for b in get_tree().get_nodes_in_group("props"):
 		b.queue_free()
-	fight._spawn_players()
+	fight.spawn_players()
 	fight.live = true
 	_only = ""
 	var far: float = {"teep": 4.2, "dropkick": 5.0, "superman": 4.2, "stomp": 2.4, "shoot": 5.0}.get(opt.show, 1.15)
@@ -126,8 +125,8 @@ func _physics_process(dt: float) -> void:
 		fight._bag = [_only]
 		if fight.arena.id != _only and _t < 0.1:
 			fight._clear_fighters()
-			fight._build_arena(_only)
-			fight._spawn_players()
+			fight.build_arena(_only)
+			fight.spawn_players()
 	if opt.show != "":
 		fight._drop_wait = 9.0
 	for f in fight.fighters:
@@ -165,7 +164,7 @@ func _physics_process(dt: float) -> void:
 				print("    %.2f %s st=%d (%.1f, %.1f) v=(%.1f, %.1f) hp=%d floor=%s move=%s %s" % [_t, f.title, f.state, f.center().x, f.center().y - 0.95,
 					f.velocity().x, f.velocity().y, f.hp, f.on_floor, f.ctl.move, f.weapon])
 	if _t > float(opt.seconds):
-		print("DONE ", stats, " rounds ", _lengths, " wave ", main.fight.wave, " score ", main.fight.score)
+		print("DONE ", stats, " rounds ", _lengths, " coop ", opt.coop, " ", main.fight.hud_left, " over ", main.fight.over, " wave ", main.fight.wave, " score ", main.fight.score)
 		get_tree().quit()
 
 

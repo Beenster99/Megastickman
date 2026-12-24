@@ -132,7 +132,7 @@ func _physics_process(dt: float) -> void:
 		_touch_wall(wall)
 		return
 	global_position = end
-	if absf(end.x) > 40.0 or absf(end.y) > 30.0:
+	if absf(end.x) > 40.0 or absf(end.y - Fx.stage.camera.position.y) > 34.0:
 		queue_free()
 
 

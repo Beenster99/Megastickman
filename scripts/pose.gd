@@ -22,16 +22,16 @@ const STAND := 0.78
 ## Keys are [time, pose overrides]. "active" is the hit window in seconds.
 const MOVES := {
 	"jab": {
-		"time": 0.23, "active": [0.04, 0.12], "part": FORE_F, "radius": 0.24, "damage": 5.0,
-		"knock": Vector2(2.5, 0.5), "stun": 0.22, "lunge": 4.0, "sfx": "whoosh1", "aimed": true,
+		"time": 0.23, "active": [0.04, 0.12], "part": FORE_F, "radius": 0.24, "damage": 8.0,
+		"knock": Vector2(5.0, 2.5), "stun": 0.22, "lunge": 4.0, "sfx": "whoosh1", "aimed": true,
 		"keys": [
 			[0.03, {ARM_F: 20, FORE_F: 120, TORSO: 4}],
 			[0.07, {ARM_F: 88, FORE_F: 92, TORSO: 16, OFF_X: 0.1, ARM_B: 20, FORE_B: 140}],
 			[0.13, {ARM_F: 88, FORE_F: 92, TORSO: 16, OFF_X: 0.1}]],
 	},
 	"cross": {
-		"time": 0.27, "active": [0.05, 0.14], "part": FORE_B, "radius": 0.26, "damage": 7.0,
-		"knock": Vector2(4.0, 1.0), "stun": 0.28, "lunge": 5.5, "sfx": "whoosh1", "aimed": true,
+		"time": 0.27, "active": [0.05, 0.14], "part": FORE_B, "radius": 0.26, "damage": 9.0,
+		"knock": Vector2(6.5, 3.5), "stun": 0.28, "lunge": 5.5, "sfx": "whoosh1", "aimed": true,
 		"keys": [
 			[0.04, {ARM_B: -35, FORE_B: 95, TORSO: -4, OFF_X: -0.04}],
 			[0.08, {ARM_B: 92, FORE_B: 90, TORSO: 24, OFF_X: 0.16, ARM_F: 10, FORE_F: 130, THIGH_B: -38, SHIN_B: -48}],
@@ -144,7 +144,7 @@ const MOVES := {
 
 
 static func guard() -> PackedFloat32Array:
-	return PackedFloat32Array([8, 0, 38, 128, 18, 128, 25, -12, -18, -32, 0, 0, 0])
+	return PackedFloat32Array([4, -2, 24, 52, -20, 6, 25, -12, -18, -32, 0, 0, 0])
 
 
 ## Two-bone reach. Returns [upper, lower] angles in degrees for a target given

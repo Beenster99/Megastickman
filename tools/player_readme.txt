@@ -15,3 +15,11 @@ Pause                  Start        Esc                    Esc
 
 F11 switches between full screen and a window.
 The moves are listed in the game under HOW TO FIGHT.
+
+CO-OP MODES
+Survival           Endless waves, with a giant boss every fifth wave.
+Golden Chicken     Guard the chicken from the foxes. It lays weapons.
+Lava Climb         Race the lava to the helicopter at the top of the tower.
+Chained Together   You share a stretchy rope. Pull it tight to trip people up.
+Stick Heist        Carry or throw the loot to the van before time runs out.
+Boss Rush          Five bosses in a row, each with a trick.

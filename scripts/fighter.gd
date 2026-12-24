@@ -19,7 +19,7 @@ const GRAVITY := 26.0
 const PARENTS := [-1, 0, 0, 2, 0, 4, 0, 6, 0, 8]
 const LENGTHS := [Pose.SPINE, Pose.NECK, Pose.ARM, Pose.FORE, Pose.ARM, Pose.FORE,
 	Pose.THIGH, Pose.SHIN, Pose.THIGH, Pose.SHIN]
-const HEAD_R := 0.2
+const HEAD_R := 0.185
 ## How far each joint may bend while limp, in degrees relative to its parent,
 ## for a fighter facing right. Torso-relative limits for shoulders are wide.
 const LIMITS := [[0, 0], [-40, 40], [-170, 170], [0, 145], [-170, 170], [0, 145],
@@ -51,6 +51,8 @@ var blocking := false
 var on_floor := false
 var last_attacker: Fighter
 var match_node: Node
+## Identifies this fighter to the other computers in an online game.
+var net_id := 0
 
 var mover: CharacterBody3D
 var limbs: Array[RigidBody3D] = []
@@ -60,11 +62,15 @@ var _joints: Array[Joint3D] = []
 var _muscle := PackedFloat32Array()
 var _pose := Pose.guard()
 var _own: Array[RID] = []
-var _eyes: Node3D
-var _cross_eyes: Label3D
 var _weapon_node: Node3D
 var _phase := 0.0
 var _spin := 0.0
+## Loose balance: how far the body leans off its pose, and how squashed it is.
+var _lean := 0.0
+var _sway := 0.0
+var _squash := 0.0
+var _squash_v := 0.0
+var _last_v := Vector3.ZERO
 var _time := 0.0
 var _state_time := 0.0
 var _move_name := ""
@@ -94,7 +100,6 @@ var _dropping := 0.0
 var _throw_plan := Vector2.ZERO
 var _oneway_ignored := {}
 var _prev_tip := Vector3.ZERO
-var _flash := 0.0
 var _parts: Array[MeshInstance3D] = []
 
 
@@ -122,6 +127,11 @@ func center() -> Vector3:
 	if state in [RAGDOLL, DEAD, HELD] and not limbs.is_empty():
 		return limbs[0].global_position
 	return mover.global_position + Vector3(0, 0.95 * size, 0)
+
+
+## Where a rope is tied on, as drawn this frame.
+func waist() -> Vector3:
+	return limbs[0].get_global_transform_interpolated().origin if limbs[0].is_physics_interpolated_and_enabled() else limbs[0].global_position
 
 
 func alive() -> bool:
@@ -162,7 +172,7 @@ func _build() -> void:
 	for i in 10:
 		var b := RigidBody3D.new()
 		var length: float = LENGTHS[i] * size
-		var radius := (0.092 if i == 0 else 0.072) * size
+		var radius := 0.048 * size
 		b.collision_layer = Layers.LIMB
 		b.collision_mask = 0
 		b.mass = masses[i] * size * size
@@ -226,73 +236,37 @@ func _root_of(i: int, hip: Vector3) -> Vector3:
 	return hip + Vector3(0, -Pose.THIGH * size, 0) + z
 
 
+## Plain sticks and a ball for a head, all one flat colour.
 func _skin(b: RigidBody3D, i: int, length: float, radius: float) -> void:
-	var back := i in [4, 5, 8, 9]
-	var tint := color.darkened(0.28) if back else color
-	var line := 0.028 * size
 	var m := MeshInstance3D.new()
+	var c := CapsuleMesh.new()
+	c.radius = radius
+	c.height = length + radius * 2.0
+	c.radial_segments = 12
+	c.rings = 4
+	c.material = Fx.flat(color)
+	m.mesh = c
+	b.add_child(m)
+	_parts.append(m)
 	if i == Pose.HEAD:
-		var neck := MeshInstance3D.new()
-		var nm := CapsuleMesh.new()
-		nm.radius = radius
-		nm.height = length
-		nm.material = Toon.make(tint, line)
-		neck.mesh = nm
-		b.add_child(neck)
+		var ball := MeshInstance3D.new()
 		var s := SphereMesh.new()
 		s.radius = HEAD_R * size
 		s.height = HEAD_R * 2.0 * size
-		s.material = Toon.make(tint, line)
-		m.mesh = s
-		m.position.y = 0.06 * size
-		_face_on(b)
-	else:
-		var c := CapsuleMesh.new()
-		c.radius = radius
-		c.height = length + radius * 2.0
-		c.material = Toon.make(tint, line)
-		m.mesh = c
-	b.add_child(m)
-	_parts.append(m)
-	if i in [Pose.FORE_F, Pose.FORE_B, Pose.SHIN_F, Pose.SHIN_B]:
-		var hand := i in [Pose.FORE_F, Pose.FORE_B]
-		var g := MeshInstance3D.new()
-		var s := SphereMesh.new()
-		s.radius = (0.115 if hand else 0.1) * size
-		s.height = s.radius * 2.0
-		var trim := color.lerp(Color.WHITE, 0.72) if hand else color.darkened(0.45)
-		s.material = Toon.make(trim.darkened(0.25) if back else trim, line)
-		g.mesh = s
-		g.position.y = -length * 0.5
-		if not hand:
-			g.scale = Vector3(1.35, 0.8, 1.0)
-		b.add_child(g)
+		s.material = Fx.flat(color)
+		ball.mesh = s
+		ball.position.y = 0.06 * size
+		b.add_child(ball)
+		_parts.append(ball)
+		_dress(b)
 
 
-func _face_on(head: RigidBody3D) -> void:
-	_eyes = Node3D.new()
-	_eyes.position = Vector3(0, 0.07 * size, 0)
-	head.add_child(_eyes)
-	for x in [-0.06, 0.06]:
-		var e := MeshInstance3D.new()
-		var s := SphereMesh.new()
-		s.radius = 0.042 * size
-		s.height = 0.13 * size
-		s.material = Fx.flat(Color(0.05, 0.04, 0.09))
-		e.mesh = s
-		e.position = Vector3(x * size, 0, HEAD_R * 0.97 * size)
-		_eyes.add_child(e)
-	_cross_eyes = Label3D.new()
-	_cross_eyes.text = "x x"
-	_cross_eyes.font = preload("res://fonts/LilitaOne.ttf")
-	_cross_eyes.font_size = 96
-	_cross_eyes.outline_size = 0
-	_cross_eyes.modulate = Color(0.05, 0.04, 0.09)
-	_cross_eyes.pixel_size = 0.0026 * size
-	_cross_eyes.position = Vector3(0, 0.09 * size, HEAD_R * 1.12 * size)
-	_cross_eyes.visible = false
-	head.add_child(_cross_eyes)
+## Something small on the head, to tell the bad guys apart.
+func _dress(head: RigidBody3D) -> void:
 	if accessory == "":
+		return
+	if accessory == "chicken":
+		_chicken_suit(head)
 		return
 	var band := CylinderMesh.new()
 	band.top_radius = 0.185 * size
@@ -316,6 +290,18 @@ func _face_on(head: RigidBody3D) -> void:
 		"ninja":
 			tint = Color(0.12, 0.12, 0.18)
 			band.height = 0.1 * size
+		"fox":
+			tint = Color(0.98, 0.96, 0.92)
+			for x: float in [-1.0, 1.0]:
+				var ear := Weapons.tube(head, 0.09 * size, 0.24 * size, color.darkened(0.15), Vector3(x * 0.12, 0.3, 0) * size, 0.0)
+				ear.rotation_degrees = Vector3(0, 0, -x * 18.0)
+			Weapons.ball(limbs[0], 0.13 * size, color, Vector3(-0.02, -0.34, -0.22) * size, Vector3(1, 1.9, 1))
+			Weapons.ball(limbs[0], 0.09 * size, tint, Vector3(-0.02, -0.6, -0.24) * size)
+		"cap":
+			tint = Color(0.12, 0.16, 0.32)
+			band.top_radius = 0.24 * size
+			band.height = 0.12 * size
+			Weapons.ball(head, 0.05 * size, Color(1, 0.85, 0.3), Vector3(0, 0.25, 0.22) * size)
 		"helmet":
 			tint = Color(0.35, 0.42, 0.28)
 			band.top_radius = 0.1 * size
@@ -324,6 +310,19 @@ func _face_on(head: RigidBody3D) -> void:
 	mi.mesh = band
 	mi.position.y = (0.2 if accessory != "helmet" else 0.23) * size
 	head.add_child(mi)
+
+
+func _chicken_suit(head: RigidBody3D) -> void:
+	var torso := limbs[0]
+	Weapons.ball(torso, 0.36 * size, color, Vector3(0, -0.05, 0) * size, Vector3(1.05, 1.0, 0.8))
+	Weapons.ball(torso, 0.2 * size, Color(1, 0.93, 0.6), Vector3(0, -0.08, 0.17) * size, Vector3(1, 1.2, 0.8))
+	for x: float in [-1.0, 1.0]:
+		Weapons.ball(torso, 0.16 * size, color.darkened(0.12), Vector3(x * 0.34, 0.02, 0) * size, Vector3(0.6, 1.3, 0.8)).rotation_degrees.z = x * 25.0
+	for i in 3:
+		Weapons.ball(head, 0.07 * size, Color(0.92, 0.15, 0.15), Vector3(-0.1 + i * 0.1, 0.26 + (0.03 if i == 1 else 0.0), 0) * size, Vector3(0.8, 1.4, 0.8))
+	var beak := Weapons.tube(head, 0.07 * size, 0.18 * size, Color(1, 0.5, 0.1), Vector3.ZERO, 0.0)
+	beak.position = Vector3(0, -0.07, HEAD_R * 1.25) * size
+	beak.rotation_degrees = Vector3(90, 0, 0)
 
 
 ## Rebuilds the body at a new size, keeping position, health and momentum.
@@ -351,7 +350,7 @@ func _solve() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	out.resize(10)
 	var spin := deg_to_rad(_pose[Pose.SPIN] + _spin) * -face
-	var hip := mover.global_position + Vector3(_pose[Pose.OFF_X] * face, Pose.STAND + _pose[Pose.OFF_Y], 0) * size
+	var hip := mover.global_position + Vector3(_pose[Pose.OFF_X] * face, Pose.STAND + _pose[Pose.OFF_Y] + _squash, 0) * size
 	if spin != 0.0:
 		# Spin about the belly instead of the hip.
 		var mid := Vector3(0, 0.25 * size, 0)
@@ -359,7 +358,7 @@ func _solve() -> Array[Transform3D]:
 	var tips: Array[Vector3] = []
 	tips.resize(10)
 	for i in 10:
-		var a := deg_to_rad(_pose[i])
+		var a := deg_to_rad(_pose[i] + (_lean if i < 2 else _lean * 0.35 if i < 6 else 0.0))
 		var theta := (-a if i < 2 else a) * face + spin
 		var basis_z := Basis(Vector3.BACK, theta)
 		var up := basis_z.y
@@ -383,18 +382,34 @@ func _drive(dt: float) -> void:
 	if limbs[0].global_position.distance_to(limbs[1].global_position) > 1.1 * size:
 		_snap_to_pose()
 		return
+	# Only the torso is carried along. Everything else hangs off it on springs
+	# that are slow and badly damped, so limbs lag, swing past and wobble.
+	var strike := -1
+	if state == ATTACK:
+		strike = _move.part
 	for i in 10:
 		var m := _muscle[i]
 		if m <= 0.0:
 			continue
 		var b := limbs[i]
-		var gain := 0.6 / dt
-		var want := (targets[i].origin - b.global_position) * gain
+		var hz: float = [4.5, 3.4, 3.6, 3.2, 3.6, 3.2, 6.5, 6.5, 6.5, 6.5][i]
+		var damp: float = [0.5, 0.2, 0.26, 0.22, 0.26, 0.22, 0.5, 0.5, 0.5, 0.5][i]
+		var carry := 0.02
+		if i == 0:
+			carry = 0.42
+		elif i >= 6:
+			carry = 0.16 if on_floor else 0.05
+		if i == strike or i == PARENTS[maxi(0, strike)] and strike > 0 or (weapon != "" and i in [2, 3]) or state in [HOLD, DODGE]:
+			hz = 15.0
+			damp = 0.8
+			carry = maxf(carry, 0.35)
+		var want := (targets[i].origin - b.global_position) * (0.6 / dt)
 		want.z = 0
-		want = want.limit_length(60.0)
-		var turn := wrapf(targets[i].basis.get_euler().z - b.global_rotation.z, -PI, PI) * gain
-		b.linear_velocity = b.linear_velocity.lerp(want, m)
-		b.angular_velocity.z = lerpf(b.angular_velocity.z, clampf(turn, -45, 45), m)
+		b.linear_velocity = b.linear_velocity.lerp(want.limit_length(60.0), carry * m)
+		var w := TAU * hz
+		var err := wrapf(targets[i].basis.get_euler().z - b.global_rotation.z, -PI, PI)
+		var push := (err * w * w - b.angular_velocity.z * 2.0 * damp * w) * dt
+		b.angular_velocity.z = clampf(b.angular_velocity.z + push * m, -45.0, 45.0)
 
 
 ## Joint limits for limp bodies, as a soft push back into range.
@@ -470,12 +485,12 @@ func _physics_process(dt: float) -> void:
 	else:
 		_animate(dt)
 		for i in 10:
-			_muscle[i] = minf(1.0, _muscle[i] + dt * (2.6 if _muscle[i] < 0.3 else 5.0))
+			_muscle[i] = minf(1.0, _muscle[i] + dt * (1.5 if _muscle[i] < 0.3 else 2.6))
 		_drive(dt)
 		if state == HELD:
 			_limit_joints()
 	_place_weapon()
-	_update_face(dt)
+	_blink()
 
 
 func _buffer(what: String) -> void:
@@ -629,7 +644,7 @@ func _tick_free(dt: float) -> void:
 	else:
 		blocking = false
 	_flick = flick
-	_run(dt, 2.4 if blocking else (RUN * (0.72 if weapon == "minigun" else 1.0)))
+	_run(dt, 2.4 if blocking else (RUN * (0.72 if weapon in ["minigun", "loot"] else 1.0)))
 	if mover.is_on_wall_only() and mover.velocity.y < -3.0 and absf(ctl.move.x) > 0.4:
 		mover.velocity.y = -3.0
 	_mantle()
@@ -645,7 +660,7 @@ func _tick_free(dt: float) -> void:
 		var auto: bool = Weapons.DEFS[weapon].get("auto", false)
 		if _take("punch") or (auto and ctl.punch_held):
 			_fire()
-	elif _take("punch"):
+	elif _take("punch") or (ctl.punch_held and _state_time > 0.08 and weapon == ""):
 		_do_punch()
 
 
@@ -667,6 +682,10 @@ func _start(move_name: String) -> void:
 		lunge *= 0.15
 	if absf(mover.velocity.x * face) < lunge or mover.velocity.x * face < 0:
 		mover.velocity.x = face * lunge
+	if _move.get("aimed", false):
+		# The fist drags the body after it, up included.
+		mover.velocity.y += maxf(0.0, _aim.y) * 4.5
+		_sway += _aim.x * face * 14.0
 	if _move.has("dive"):
 		mover.velocity = Vector3(face * 3.0, -_move.dive, 0)
 	if _move.has("hop") and on_floor:
@@ -690,8 +709,8 @@ func _do_punch() -> void:
 		return
 	if _combo_time <= 0.0:
 		_combo = 0
-	_start(["jab", "cross", "uppercut"][_combo])
-	_combo = (_combo + 1) % 3
+	_start(["jab", "cross"][_combo])
+	_combo = (_combo + 1) % 2
 	_combo_time = 0.6
 
 
@@ -713,7 +732,7 @@ func _do_grab() -> void:
 		throw_weapon()
 		return
 	if match_node:
-		var w: RigidBody3D = match_node.nearest_pickup(center(), 1.7 * size)
+		var w: RigidBody3D = match_node.nearest_pickup(center(), 1.7 * size, team == 0)
 		if w:
 			equip(w.get_meta("weapon"), w.get_meta("ammo"))
 			w.queue_free()
@@ -872,7 +891,6 @@ func take_hit(h: Dictionary) -> String:
 			guard = 0.0
 			_stun = 1.1
 			_set_state(STUN)
-			Fx.word(pos, "GUARD BREAK!", Color(1, 0.4, 0.3), 0.8)
 			Fx.impact(pos, 0.5, color)
 			Sound.play("guardbreak")
 			return "hit"
@@ -888,7 +906,6 @@ func take_hit(h: Dictionary) -> String:
 	var big := damage / max_hp > 0.09
 	var fragile := 1.0 + (1.0 - hp / max_hp) * 0.6
 	knock *= fragile / (sqrt(toughness) * (1.0 + (size - 1.0) * 0.8))
-	_flash = 0.09
 	if h.has("sfx"):
 		Sound.play(h.sfx, 0.0 if big else -3.0)
 	if not h.get("quiet", false):
@@ -901,7 +918,7 @@ func take_hit(h: Dictionary) -> String:
 		return "hit"
 
 	var armoured := size >= 1.4 or toughness >= 1.5
-	var topple: bool = h.get("launch", false) or _poise >= 5 or (h.get("heavy", false) and (_poise >= 2 or hp < max_hp * 0.4))
+	var topple: bool = h.get("launch", false) or _poise >= 4 or (h.get("heavy", false) and (_poise >= 2 or hp < max_hp * 0.4))
 	if armoured and damage < max_hp * 0.07 and _poise < 8:
 		topple = false
 	if state == RAGDOLL:
@@ -929,8 +946,7 @@ func _parry(from: Fighter, pos: Vector3, kind: String) -> void:
 	guard = minf(100.0, guard + 30.0)
 	Sound.play("parry")
 	Fx.flash(Vector3(pos.x, pos.y, 0.6), Color(0.6, 0.9, 1, 0.95), 0.9, 0.2)
-	Fx.word(pos, "PARRY!", Color(0.5, 0.95, 1), 0.9)
-	Fx.slow(0.12, 0.08)
+	Fx.slow(0.08, 0.15)
 	if from and kind == "melee" and from.alive() and from.size < 1.4:
 		from._stun = 0.75
 		from._set_state(STUN)
@@ -974,10 +990,8 @@ func die(from: Fighter = null) -> void:
 		_drop_weapon(false)
 	_set_state(DEAD)
 	_go_limp()
-	_eyes.visible = false
-	_cross_eyes.visible = true
 	Sound.play("bigko", 0.0)
-	Fx.add_shake(0.5)
+	Fx.add_shake(0.25)
 	if from and from != self:
 		from.kills += 1
 	died.emit(self, from)
@@ -985,8 +999,6 @@ func die(from: Fighter = null) -> void:
 
 func revive(fraction: float) -> void:
 	hp = max_hp * fraction
-	_eyes.visible = true
-	_cross_eyes.visible = false
 	_set_state(RAGDOLL)
 	_down = 0.0
 	invincible = 1.5
@@ -1195,7 +1207,7 @@ func equip(id: String, rounds := -1) -> void:
 	_weapon_node.reset_physics_interpolation()
 	_fire_wait = 0.15
 	Sound.play("pickup", -2.0)
-	Fx.word(center(), Weapons.DEFS[id].name + "!", Color.WHITE, 0.65)
+	pass
 
 
 func _drop_weapon(spent: bool, fling := Vector2.INF) -> void:
@@ -1206,10 +1218,16 @@ func _drop_weapon(spent: bool, fling := Vector2.INF) -> void:
 		match_node.drop_pickup(weapon, _weapon_node.global_position, v, ammo, self if fling != Vector2.INF else null)
 	elif spent:
 		Fx.burst(_weapon_node.global_position, Color(0.6, 0.6, 0.7), 8, 5.0, 0.1)
-	weapon = ""
-	ammo = 0
-	_weapon_node.queue_free()
-	_weapon_node = null
+	lose_weapon()
+
+
+## Takes the weapon away without dropping it.
+func lose_weapon() -> void:
+	if weapon != "":
+		weapon = ""
+		ammo = 0
+		_weapon_node.queue_free()
+		_weapon_node = null
 
 
 func throw_weapon() -> void:
@@ -1268,8 +1286,6 @@ func go_mega(seconds: float) -> void:
 	resize(base_size * 1.75)
 	hp = minf(max_hp, hp + 25.0)
 	Sound.play("mega")
-	Sound.say("megago")
-	Fx.word(center(), "MEGA!", Color(1, 0.3, 0.9), 2.0)
 	Fx.flash(center(), Color(1, 0.4, 0.95, 0.9), 2.5, 0.3)
 	Fx.slow(0.25, 0.2)
 	Fx.add_shake(0.8)
@@ -1287,7 +1303,21 @@ func _feet(p: PackedFloat32Array, front: Vector2, back: Vector2) -> void:
 	p[Pose.SHIN_B] = b.y
 
 
+## Speeding up, stopping and landing throw the body off balance.
+func _wobble(dt: float) -> void:
+	var push := (mover.velocity - _last_v) * face / size
+	_last_v = mover.velocity
+	_sway += clampf(-push.x, -6.0, 6.0) * 26.0
+	_sway += (-_lean * 95.0 - _sway * 3.6) * dt
+	_lean = clampf(_lean + _sway * dt, -48.0, 48.0)
+	if on_floor and push.y > 5.0:
+		_squash_v -= minf(3.6, push.y * 0.19)
+	_squash_v += (-_squash * 260.0 - _squash_v * 9.0) * dt
+	_squash = clampf(_squash + _squash_v * dt, -0.42, 0.12)
+
+
 func _animate(dt: float) -> void:
+	_wobble(dt)
 	var p := Pose.guard()
 	var ground := 0.09
 	var v := mover.velocity.x * face / size
@@ -1296,25 +1326,28 @@ func _animate(dt: float) -> void:
 		var stride := lerpf(0.2, 0.52, minf(1.0, pace))
 		_phase += v * PI / (2.0 * stride) * dt
 		if absf(v) > 0.6:
-			var lift := lerpf(0.1, 0.34, minf(1.0, pace))
-			p[Pose.OFF_Y] = -0.05 - 0.05 * absf(cos(_phase)) * pace
-			p[Pose.TORSO] = 8.0 + v * 2.2
+			var lift := lerpf(0.12, 0.42, minf(1.0, pace))
+			p[Pose.OFF_Y] = -0.07 + 0.11 * absf(sin(_phase)) * pace
+			p[Pose.TORSO] = 4.0 + v * 2.4 + sin(_phase) * 7.0 * pace
+			p[Pose.HEAD] = -6.0 - sin(_phase * 2.0) * 9.0 * pace
 			var step := func(ph: float) -> Vector2:
 				return Vector2(cos(ph) * stride + 0.04, ground + maxf(0.0, -sin(ph)) * lift)
 			_feet(p, step.call(_phase), step.call(_phase + PI))
 			if pace > 0.5 and weapon == "" and not blocking:
 				# Pump the arms opposite the legs.
 				var s := cos(_phase)
-				p[Pose.ARM_F] = 5.0 - s * 60.0
-				p[Pose.FORE_F] = p[Pose.ARM_F] + 85.0
-				p[Pose.ARM_B] = 5.0 + s * 60.0
-				p[Pose.FORE_B] = p[Pose.ARM_B] + 85.0
+				p[Pose.ARM_F] = -28.0 - s * 62.0
+				p[Pose.FORE_F] = p[Pose.ARM_F] + 28.0
+				p[Pose.ARM_B] = -28.0 + s * 62.0
+				p[Pose.FORE_B] = p[Pose.ARM_B] + 28.0
 		else:
-			# Light bounce on the toes, like a boxer.
-			var bob := sin(_time * 9.0 + index)
-			p[Pose.OFF_Y] = -0.05 + bob * 0.018
-			p[Pose.ARM_F] += bob * 5.0
-			p[Pose.ARM_B] -= bob * 5.0
+			# Never quite steady on the feet.
+			var bob := sin(_time * 3.1 + index * 1.7)
+			p[Pose.OFF_Y] = -0.005 + bob * 0.015
+			p[Pose.TORSO] += bob * 5.0 + sin(_time * 1.9 + index) * 3.0
+			p[Pose.HEAD] -= bob * 7.0
+			p[Pose.ARM_F] += sin(_time * 2.6 + index) * 9.0
+			p[Pose.ARM_B] -= sin(_time * 2.2 + index) * 9.0
 			_feet(p, Vector2(0.21, ground), Vector2(-0.23, ground))
 	else:
 		var rise := clampf(mover.velocity.y / 9.0, -1.0, 1.0)
@@ -1324,10 +1357,12 @@ func _animate(dt: float) -> void:
 		p[Pose.SHIN_B] = -45.0
 		p[Pose.TORSO] = 6.0 + rise * 8.0
 		if weapon == "":
-			p[Pose.ARM_F] = 75.0 - rise * 45.0
-			p[Pose.FORE_F] = p[Pose.ARM_F] + 40.0
-			p[Pose.ARM_B] = -60.0 + rise * 30.0
-			p[Pose.FORE_B] = p[Pose.ARM_B] + 30.0
+			# Arms trail on the way up and flap on the way down.
+			var flap := sin(_time * 15.0 + index) * 28.0 * maxf(0.0, -rise)
+			p[Pose.ARM_F] = 95.0 - rise * 70.0 + flap
+			p[Pose.FORE_F] = p[Pose.ARM_F] + 18.0
+			p[Pose.ARM_B] = -95.0 + rise * 70.0 - flap
+			p[Pose.FORE_B] = p[Pose.ARM_B] - 12.0
 	if weapon != "" and state in [FREE, STUN]:
 		_aim_arms(p)
 	if blocking:
@@ -1340,7 +1375,7 @@ func _animate(dt: float) -> void:
 	var rate := 0.22
 	match state:
 		ATTACK:
-			var aim_deg := clampf(rad_to_deg(atan2(_aim.y, absf(_aim.x))), -45, 55)
+			var aim_deg := clampf(rad_to_deg(atan2(_aim.y, absf(_aim.x))), -80, 88)
 			Pose.apply_move(_move, _state_time / (0.9 if size < 1.3 else 1.25), p, aim_deg)
 			rate = 0.6
 		STUN:
@@ -1404,11 +1439,9 @@ func _aim_arms(p: PackedFloat32Array) -> void:
 	p[Pose.HEAD] = -rad_to_deg(asin(clampf(a.y, -1, 1))) * 0.35
 
 
-func _update_face(dt: float) -> void:
-	_eyes.position.x = lerpf(_eyes.position.x, face * 0.075 * size, 0.3)
-	if _flash > 0.0:
-		_flash -= dt
-	var white := _flash > 0.0 or (invincible > 0.0 and fmod(_time, 0.14) < 0.05 and state != DODGE)
+## Flickers while nothing can touch it.
+func _blink() -> void:
+	var white := (invincible > 0.0 and fmod(_time, 0.14) < 0.05 and state != DODGE)
 	var over: Material = Fx.flat(Color.WHITE) if white else null
 	if not _parts.is_empty() and _parts[0].material_override != over:
 		for m in _parts:

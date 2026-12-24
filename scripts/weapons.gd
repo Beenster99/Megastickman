@@ -28,6 +28,8 @@ const DEFS := {
 	"pan": {"name": "Frying Pan", "melee": true, "ammo": 16, "damage": 15.0, "sfx": "pan", "length": 0.7, "weight": 8},
 	"fish": {"name": "Giant Salmon", "melee": true, "ammo": 14, "damage": 14.0, "sfx": "fish", "length": 1.1,
 		"force": 1.5, "weight": 7},
+	"loot": {"name": "Bag of Loot", "melee": true, "ammo": 999, "damage": 17.0, "sfx": "glove", "length": 0.7,
+		"force": 1.4, "weight": 0},
 }
 
 
@@ -164,6 +166,19 @@ static func model(id: String) -> Node3D:
 			ball(n, 0.05, Color.WHITE, Vector3(0.88, 0.06, 0.12))
 			ball(n, 0.025, Color.BLACK, Vector3(0.9, 0.06, 0.17))
 			box(n, Vector3(0.18, 0.18, 0.05), Color(1, 0.42, 0.35), Vector3(0.05, 0, 0), Vector3(0, 0, 45))
+		"loot":
+			ball(n, 0.32, Color(0.72, 0.6, 0.38), Vector3(0.42, 0, 0), Vector3(1.1, 1, 0.85))
+			tube(n, 0.09, 0.2, Color(0.72, 0.6, 0.38), Vector3(0.06, 0, 0), 0.15)
+			tube(n, 0.1, 0.05, Color(0.35, 0.22, 0.1), Vector3(0.12, 0, 0))
+			var l := Label3D.new()
+			l.text = "$"
+			l.font = Fx.font
+			l.font_size = 96
+			l.outline_size = 12
+			l.modulate = Color(0.25, 0.75, 0.3)
+			l.pixel_size = 0.0045
+			l.position = Vector3(0.42, 0, 0.32)
+			n.add_child(l)
 	if not DEFS[id].get("melee", false):
 		var m := Marker3D.new()
 		m.name = "Muzzle"

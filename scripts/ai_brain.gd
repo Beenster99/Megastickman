@@ -30,6 +30,7 @@ var _shop_time := 0.0
 var _shop_ban := 0.0
 ## Ledge being aimed for while falling. Kept until landing, so as not to dither.
 var _rescue := {}
+var _epoch := 0
 
 
 func _init(how_good := 0.6, how := "brawler") -> void:
@@ -43,6 +44,13 @@ func think(f: Fighter, c: Ctl, dt: float) -> void:
 	if not fight or not fight.live:
 		return
 	_making_it = false
+	if fight.epoch != _epoch:
+		# New arena: forget every platform of the old one.
+		_epoch = fight.epoch
+		_next = {}
+		_goal_surface = {}
+		_rescue = {}
+		_path_age = 0.0
 	_retarget -= dt
 	_wait -= dt
 	_combo_gap -= dt
@@ -54,7 +62,12 @@ func think(f: Fighter, c: Ctl, dt: float) -> void:
 		_retarget = randf_range(0.3, 0.6)
 		_target = _pick_target(f)
 		_aim_error = randfn(0.0, lerpf(0.22, 0.05, skill))
+	var errand: Variant = fight.errand(f)
 	if not _target:
+		if errand != null:
+			_travel(f, c, fight, errand, dt)
+			fight.rules.nudge(f, c)
+			_stay_safe(f, c, fight)
 		return
 	if f.state == Fighter.HELD:
 		c.punch = randf() < 0.02 + skill * 0.07
@@ -71,13 +84,19 @@ func think(f: Fighter, c: Ctl, dt: float) -> void:
 	var armed := f.weapon != ""
 	var gun: bool = armed and not Weapons.DEFS[f.weapon].get("melee", false)
 
+	if errand != null and (absf(gap.x) > 2.4 or absf(gap.y) > 1.6 or f.weapon == "loot" and absf(gap.x) > 1.4):
+		_travel(f, c, fight, errand, dt)
+		fight.rules.nudge(f, c)
+		_stay_safe(f, c, fight)
+		return
+
 	_shop_ban -= dt
 	if _shop_time > 3.5:
 		# Been after that weapon for ages and it is clearly out of reach.
 		_shop_time = 0.0
 		_shop_ban = 5.0
 	if likes_weapons and not armed and absf(gap.x) > 2.2 and _shop_ban <= 0.0:
-		var w: Pickup = fight.nearest_pickup(f.center(), 9.0)
+		var w: Pickup = fight.nearest_pickup(f.center(), 9.0, false)
 		if w and w.global_position.y < me.y + 5.0:
 			goal = w.global_position
 			_shop_time += dt
@@ -102,11 +121,14 @@ func is_attacking(who: Fighter) -> bool:
 func _pick_target(f: Fighter) -> Fighter:
 	var best: Fighter = null
 	var score := INF
+	var rules: CoopMode = f.match_node.rules if f.team != 0 else null
 	for o: Fighter in f.get_tree().get_nodes_in_group("fighters"):
 		if o == f or o.team == f.team or not o.alive():
 			continue
 		var d := o.center() - f.center()
 		var s := absf(d.x) + absf(d.y) * 1.7 + (0.0 if o != _target else -2.0) + randf() * 2.0
+		if rules:
+			s += rules.bias(f, o)
 		if s < score:
 			score = s
 			best = o
@@ -228,13 +250,17 @@ func _travel(f: Fighter, c: Ctl, fight: Fight, goal: Vector3, dt: float) -> void
 	if not here.is_empty() and (f.on_floor or here.type == "bounce") and _path_age <= 0.0:
 		_path_age = 0.25
 		_goal_surface = arena.surface_at(goal + Vector3(0, 0.3, 0), 12.0)
+		if _goal_surface.is_empty():
+			# Someone is teetering on an edge, or out over a pit.
+			_goal_surface = _landing(arena, goal)
 		_next = _step_toward(arena, here, _goal_surface)
 	if f.on_floor:
 		_stuck = _stuck + dt if absf(me.x - _last_x) < 0.02 and _pushing else 0.0
 		_last_x = me.x
 		_rescue = {}
 	if here.is_empty() and f.on_floor:
-		c.move.x = signf(goal.x - me.x)
+		var ledge := _landing(arena, me)
+		c.move.x = signf((arena.center_x(ledge) if not ledge.is_empty() else goal.x) - me.x)
 		return
 	if _next.is_empty() or (f.on_floor and _next.body == here.get("body")):
 		# Same platform: just walk over.

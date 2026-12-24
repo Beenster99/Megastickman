@@ -98,7 +98,7 @@ func _physics_process(dt: float) -> void:
 		rotation.z = sin(age * 2.5) * 0.15
 		if get_contact_count() > 0 or thrower:
 			_cut_chute()
-	if age > 22.0 or global_position.y < -14.0:
+	if age > 22.0 or global_position.y < maxf(-14.0, Fx.stage.arena.lava_y - 0.5):
 		queue_free()
 		return
 	if not is_weapon():

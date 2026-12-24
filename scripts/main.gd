@@ -5,7 +5,8 @@ const SAVE := "user://settings.cfg"
 
 var fight: Fight
 var ui: Ui
-var settings := {"music": 8, "sfx": 9, "fullscreen": true, "best_wave": 0, "best_score": 0}
+var settings := {"music": 8, "sfx": 9, "fullscreen": true, "player_name": "",
+	"best_survival": 0, "best_chicken": 0, "best_climb": 0, "best_chained": 0, "best_heist": 0, "best_bossrush": 0}
 var last_setup := {}
 
 
@@ -44,7 +45,7 @@ func _bots(n: int) -> Array:
 	return out
 
 
-func start_fight(mode: String, roster: Array, target_wins := 5) -> void:
+func start_fight(mode: String, roster: Array, target_wins := 5, coop := "survival") -> void:
 	get_tree().paused = false
 	if fight:
 		remove_child(fight)
@@ -53,24 +54,25 @@ func start_fight(mode: String, roster: Array, target_wins := 5) -> void:
 	fight.process_mode = Node.PROCESS_MODE_PAUSABLE
 	fight.mode = mode
 	fight.roster = roster
+	fight.coop = coop
 	fight.target_wins = target_wins
 	fight.finished.connect(_on_finished)
 	if mode != "demo":
-		last_setup = {"mode": mode, "roster": roster, "wins": target_wins}
+		last_setup = {"mode": mode, "roster": roster, "wins": target_wins, "coop": coop}
 	add_child(fight)
 	ui.fight = fight
 
 
 func rematch() -> void:
-	start_fight(last_setup.mode, last_setup.roster, last_setup.wins)
+	start_fight(last_setup.mode, last_setup.roster, last_setup.wins, last_setup.coop)
 	ui.open("hud")
 
 
 func _on_finished(result: Dictionary) -> void:
 	if result.mode == "coop":
-		result.record = result.wave > settings.best_wave
-		settings.best_wave = maxi(settings.best_wave, result.wave)
-		settings.best_score = maxi(settings.best_score, result.score)
+		var key := "best_" + str(result.coop)
+		result.record = result.score > settings[key]
+		settings[key] = maxi(settings[key], result.score)
 		save()
 	ui.result = result
 	ui.open("results")

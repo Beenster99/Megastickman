@@ -12,7 +12,7 @@ func _init() -> void:
 	var texts := Engine.get_license_info()
 	for id: String in texts:
 		out += "\n---- " + id + " ----\n" + texts[id] + "\n"
-	for font in ["Bangers", "LilitaOne"]:
+	for font in ["LilitaOne"]:
 		out += "\n==== Font: %s ====\n" % font + FileAccess.get_file_as_string("res://fonts/%s-OFL.txt" % font)
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
 	f.store_string(out)

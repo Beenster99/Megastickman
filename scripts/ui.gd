@@ -10,7 +10,7 @@ var main: Node
 var fight: Fight
 var screen := "title"
 var result := {}
-var _big: Font = preload("res://fonts/Bangers.ttf")
+var _big: Font = preload("res://fonts/LilitaOne.ttf")
 var _text: Font = preload("res://fonts/LilitaOne.ttf")
 var _cursor := 0
 var _items: Array = []  # [id, label] rows on the current menu
@@ -19,9 +19,11 @@ var _age := 0.0
 var _mode := "versus"
 var _slots: Array = []  # lobby entries: {device, name, skill}
 var _wins := 5
+var _coop := "survival"
 var _back_to := "title"
 var _stick_ready := {}
 var _lag_hp := {}
+var _hurt_at := {}
 var _opened := 0
 
 
@@ -50,6 +52,8 @@ func _build_items() -> void:
 			_items = [["start", "START"], ["bots", "BOTS  < %d >" % _bot_count()], ["level", "BOT SKILL  < %s >" % _skill_name()]]
 			if _mode == "versus":
 				_items.append(["wins", "FIRST TO  < %d >" % _wins])
+			else:
+				_items.insert(1, ["coop_mode", "MODE  < %s >" % CoopMode.MODES[_coop].name.to_upper()])
 			_items.append(["menu", "BACK"])
 		_: _items = []
 	_cursor = mini(_cursor, maxi(0, _items.size() - 1))
@@ -102,7 +106,7 @@ func _input(e: InputEvent) -> void:
 		for i in _rects.size():
 			if _rects[i].has_point(e.position):
 				var id: String = _items[i][0]
-				if id in ["music", "sfx", "bots", "level", "wins", "fullscreen"]:
+				if id in ["music", "sfx", "bots", "level", "wins", "fullscreen", "coop_mode"]:
 					_adjust(1 if e.position.x > _rects[i].get_center().x else -1)
 				else:
 					_choose(i)
@@ -183,6 +187,9 @@ func _adjust(d: int) -> void:
 			main.apply()
 		"fullscreen": main.toggle_fullscreen()
 		"wins": _wins = clampi(_wins + d, 1, 15)
+		"coop_mode":
+			var all := CoopMode.MODES.keys()
+			_coop = all[wrapi(all.find(_coop) + d, 0, all.size())]
 		"level": _skill = clampi(_skill + d, 0, 2)
 		"bots":
 			if d > 0:
@@ -265,7 +272,7 @@ func _start() -> void:
 		var r := s.duplicate()
 		r.skill = [0.2, 0.55, 0.9][_skill]
 		roster.append(r)
-	main.start_fight(_mode, roster, _wins)
+	main.start_fight(_mode, roster, _wins, _coop)
 	open("hud")
 
 
@@ -277,7 +284,7 @@ func _process(dt: float) -> void:
 	queue_redraw()
 
 
-func _write(at: Vector2, s: String, px: int, tint := PAPER, font: Font = null, align := HORIZONTAL_ALIGNMENT_CENTER, outline := 0.16) -> void:
+func _write(at: Vector2, s: String, px: int, tint := PAPER, font: Font = null, align := HORIZONTAL_ALIGNMENT_CENTER, outline := 0.0) -> void:
 	var f := font if font else _text
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var x := at.x
@@ -334,17 +341,16 @@ func _menu(x: float, y: float, px := 64, gap := 88.0, align := HORIZONTAL_ALIGNM
 		var r := Rect2(left - 26, at.y - gap * 0.72, w + 52, gap * 0.94)
 		_rects.append(r)
 		if on:
-			_panel(r, Color(0.93, 0.2, 0.3), 14, 5)
+			_panel(r, Color(1, 1, 1, 0.14), 10)
 		_write(at, s, p, PAPER if on else Color(0.95, 0.92, 1, 0.92), _big, align)
 
 
 func _draw_title() -> void:
 	draw_rect(Rect2(0, 0, size.x * 0.46, size.y), Color(0.06, 0.04, 0.12, 0.62))
 	draw_colored_polygon([Vector2(size.x * 0.46, 0), Vector2(size.x * 0.54, 0), Vector2(size.x * 0.46, size.y)], Color(0.06, 0.04, 0.12, 0.62))
-	var pop := 1.0 + 0.5 * exp(-_age * 9.0)
-	draw_set_transform(Vector2(90, 250), -0.05, Vector2.ONE * pop)
-	_write(Vector2.ZERO, "MEGA", 210, GOLD, _big, HORIZONTAL_ALIGNMENT_LEFT, 0.17)
-	_write(Vector2(6, 150), "STICKMAN", 170, PAPER, _big, HORIZONTAL_ALIGNMENT_LEFT, 0.17)
+	draw_set_transform(Vector2(110, 250), 0.0, Vector2.ONE)
+	_write(Vector2.ZERO, "MEGA", 150, GOLD, _big, HORIZONTAL_ALIGNMENT_LEFT)
+	_write(Vector2(0, 130), "STICKMAN", 126, PAPER, _big, HORIZONTAL_ALIGNMENT_LEFT)
 	draw_set_transform(Vector2.ZERO)
 	_menu(120, 560, 62, 86, HORIZONTAL_ALIGNMENT_LEFT)
 	_write(Vector2(size.x - 40, size.y - 34), "v" + main.version(), 28, Color(1, 1, 1, 0.85), null, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -359,8 +365,8 @@ func _draw_simple(title: String) -> void:
 
 func _draw_lobby() -> void:
 	_shade(0.68)
-	_write(Vector2(size.x * 0.5, 150), "VERSUS" if _mode == "versus" else "CO-OP", 130, GOLD, _big)
-	_write(Vector2(size.x * 0.5, 205), "Last stick standing wins the round" if _mode == "versus" else "Up to four friends against waves of bad guys, with a boss every fifth wave", 34, PAPER)
+	_write(Vector2(size.x * 0.5, 150), "VERSUS" if _mode == "versus" else CoopMode.MODES[_coop].name.to_upper(), 96, GOLD, _big)
+	_write(Vector2(size.x * 0.5, 205), "Last stick standing wins the round" if _mode == "versus" else CoopMode.MODES[_coop].blurb, 34, PAPER)
 	var w := 340.0
 	var gap := 34.0
 	var x0 := size.x * 0.5 - (w * 4 + gap * 3) * 0.5
@@ -386,30 +392,24 @@ func _stick(at: Vector2, tint: Color, seed_no: int) -> void:
 	var pts := [[Vector2(0, -34 + b), Vector2(0, 26 + b)], [Vector2(0, -22 + b), Vector2(30, -6 + b)], [Vector2(30, -6 + b), Vector2(40, -40 + b)],
 		[Vector2(0, -22 + b), Vector2(14, 2 + b)], [Vector2(14, 2 + b), Vector2(38, -20 + b)],
 		[Vector2(0, 26 + b), Vector2(20, 52)], [Vector2(20, 52), Vector2(14, 84)], [Vector2(0, 26 + b), Vector2(-16, 56)], [Vector2(-16, 56), Vector2(-30, 84)]]
-	for pass_no in 2:
-		var c := INK if pass_no == 0 else tint
-		var t := 24.0 if pass_no == 0 else 14.0
-		for s: Array in pts:
-			draw_line(at + s[0], at + s[1], c, t, true)
-			draw_circle(at + s[0], t * 0.5, c)
-			draw_circle(at + s[1], t * 0.5, c)
-		draw_circle(at + Vector2(4, -62 + b), 33.0 if pass_no == 0 else 28.0, c)
-	draw_circle(at + Vector2(10, -64 + b), 4.5, INK)
-	draw_circle(at + Vector2(22, -64 + b), 4.5, INK)
+	for s: Array in pts:
+		draw_line(at + s[0], at + s[1], tint, 11.0, true)
+		draw_circle(at + s[0], 5.5, tint)
+		draw_circle(at + s[1], 5.5, tint)
+	draw_circle(at + Vector2(4, -58 + b), 23.0, tint)
 
 
 func _draw_results() -> void:
 	_shade(0.62)
 	if result.get("mode") == "coop":
-		_write(Vector2(size.x * 0.5, 250), "GAME OVER", 170, Color(1, 0.35, 0.35), _big)
-		_write(Vector2(size.x * 0.5, 370), "You reached wave %d" % result.wave, 70, PAPER)
-		_write(Vector2(size.x * 0.5, 450), "%d points" % result.score, 54, GOLD)
-		var best := "New best!" if result.get("record", false) else "Best: wave %d" % main.settings.best_wave
-		_write(Vector2(size.x * 0.5, 520), best, 40, PAPER)
+		_write(Vector2(size.x * 0.5, 250), result.title, 120, Color(0.55, 1, 0.5) if result.won else Color(1, 0.35, 0.35), _big)
+		_write(Vector2(size.x * 0.5, 350), result.line, 50, PAPER)
+		_write(Vector2(size.x * 0.5, 450), "%d points" % result.score, 70, GOLD)
+		_write(Vector2(size.x * 0.5, 520), "New best!" if result.get("record", false) else "Best: %d" % main.settings["best_" + str(result.coop)], 40, PAPER)
 	else:
 		var tint: Color = Fight.COLORS[result.winner].lightened(0.2)
-		draw_set_transform(Vector2(size.x * 0.5, 280), -0.04, Vector2.ONE * (1.0 + 0.6 * exp(-_age * 8.0)))
-		_write(Vector2.ZERO, "%s WINS!" % str(result.name).to_upper(), 190, tint, _big)
+		draw_set_transform(Vector2(size.x * 0.5, 280), 0.0, Vector2.ONE)
+		_write(Vector2.ZERO, "%s WINS!" % str(result.name).to_upper(), 130, tint, _big)
 		draw_set_transform(Vector2.ZERO)
 		var n: int = result.wins.size()
 		for i in n:
@@ -420,7 +420,7 @@ func _draw_results() -> void:
 
 func _draw_controls() -> void:
 	_shade(0.8)
-	_write(Vector2(size.x * 0.5, 130), "HOW TO FIGHT", 110, GOLD, _big)
+	_write(Vector2(size.x * 0.5, 130), "HOW TO FIGHT", 84, GOLD, _big)
 	var rows := [
 		["", "GAMEPAD", "WASD + MOUSE", "ARROWS + NUMPAD"],
 		["Move, aim", "Sticks", "WASD, mouse", "Arrow keys"],
@@ -452,30 +452,19 @@ func _draw_controls() -> void:
 	_menu(size.x * 0.5, 1010, 54, 76)
 
 
+func _life_line(p: Vector2, f: Fighter) -> void:
+	draw_rect(Rect2(p - Vector2(28, 3), Vector2(56, 6)), Color(INK, 0.6))
+	draw_rect(Rect2(p - Vector2(28, 3), Vector2(56 * f.hp / f.max_hp, 6)), f.color)
+
+
 func _draw_hud() -> void:
 	var list := fight.players
-	var w := 330.0
-	var gap := 40.0
-	var x0 := size.x * 0.5 - (w * list.size() + gap * (list.size() - 1)) * 0.5
-	for i in list.size():
-		var f := list[i]
-		var r := Rect2(x0 + i * (w + gap), size.y - 118, w, 92)
-		_panel(r, Color(0.07, 0.05, 0.12, 0.8), 18, 5, f.color if f.alive() else Color(0.4, 0.4, 0.45))
-		_write(r.position + Vector2(18, 36), f.title, 28, f.color.lightened(0.25) if f.alive() else Color(0.6, 0.6, 0.65), null, HORIZONTAL_ALIGNMENT_LEFT, 0.1)
-		var bar := Rect2(r.position + Vector2(16, 48), Vector2(w - 32, 20))
-		_lag_hp[f] = move_toward(_lag_hp.get(f, 0.0), f.hp, get_process_delta_time() * 55.0) if _lag_hp.get(f, 0.0) > f.hp else f.hp
-		_panel(bar, Color(0.22, 0.18, 0.3), 9)
-		for part: Array in [[_lag_hp[f], PAPER], [f.hp, f.color if f.hp > 28.0 or fmod(_age, 0.4) < 0.25 else Color(1, 0.2, 0.2)]]:
-			if part[0] > 1.0:
-				_panel(Rect2(bar.position, Vector2(maxf(18.0, bar.size.x * part[0] / f.max_hp), bar.size.y)), part[1], 9)
-		_panel(Rect2(r.position + Vector2(16, 73), Vector2((w - 32) * maxf(0.03, f.guard / 100.0), 7)), Color(0.55, 0.85, 1, 0.9), 3)
-		if f.weapon != "":
-			_write(Vector2(r.get_center().x, r.position.y - 34), "%s  %d" % [Weapons.DEFS[f.weapon].name, f.ammo], 25, GOLD, null, HORIZONTAL_ALIGNMENT_CENTER, 0.2)
-		if fight.mode == "versus":
-			for k in fight.target_wins:
-				var at := Vector2(r.get_center().x + (k - (fight.target_wins - 1) * 0.5) * 20.0, r.position.y - 16)
-				draw_circle(at, 8.0, INK)
-				draw_circle(at, 5.5, f.color if k < fight.wins[i] else Color(1, 1, 1, 0.3))
+	if fight.mode == "versus":
+		# Rounds won, and nothing else to look at.
+		for i in list.size():
+			var x := size.x * 0.5 + (i - (list.size() - 1) * 0.5) * 110.0
+			draw_circle(Vector2(x, 58), 34, Color(INK, 0.55))
+			_write(Vector2(x, 75), str(fight.wins[i]), 48, list[i].color if list[i].alive() else Color(0.5, 0.5, 0.55), null, HORIZONTAL_ALIGNMENT_CENTER, 0.0)
 	var cam := fight.camera
 	for f in list:
 		# Name tags, so everyone can find themselves in the chaos.
@@ -483,10 +472,21 @@ func _draw_hud() -> void:
 		if cam.is_position_behind(c):
 			continue
 		var p := cam.unproject_position(c + Vector3(0, 1.15 * f.size, 0))
-		if f.alive() and fight.roster[f.index].device != null and screen == "hud":
-			p = p.clamp(Vector2(50, 60), size - Vector2(50, 150))
-			draw_colored_polygon([p + Vector2(-11, -8), p + Vector2(11, -8), p + Vector2(0, 6)], f.color)
-			_write(p + Vector2(0, -14), f.title, 24, f.color.lightened(0.35), null, HORIZONTAL_ALIGNMENT_CENTER, 0.22)
+		if f.alive():
+			var human: bool = fight.roster[f.index].device != null
+			if human and screen == "hud" and (fight.round_time < 3.0 or p != p.clamp(Vector2.ZERO, size)):
+				# Who is who, for the first few seconds or when off screen.
+				var q := p.clamp(Vector2(50, 60), size - Vector2(50, 60))
+				draw_colored_polygon([q + Vector2(-9, -12), q + Vector2(9, -12), q], f.color)
+				_write(q + Vector2(0, -20), f.title, 24, f.color, null, HORIZONTAL_ALIGNMENT_CENTER, 0.0)
+			if _lag_hp.get(f, f.hp) != f.hp:
+				_hurt_at[f] = _age
+			_lag_hp[f] = f.hp
+			var fresh: float = _age - _hurt_at.get(f, -9.0)
+			if fight.mode == "coop" or (fresh < 1.4 and fresh >= 0.0):
+				_life_line(p, f)
+			if f.weapon != "" and f.weapon != "loot" and human and f.ammo <= 3:
+				_write(p + Vector2(0, 30), str(f.ammo), 22, PAPER, null, HORIZONTAL_ALIGNMENT_CENTER, 0.0)
 		elif not f.alive() and fight.mode == "coop":
 			var k := fight.revive_progress(f)
 			_write(p, "HOLD GRAB TO REVIVE", 24, Color(1, 1, 1, 0.9))
@@ -494,23 +494,32 @@ func _draw_hud() -> void:
 			if k > 0.0:
 				draw_arc(p + Vector2(0, 30), 17, -PI * 0.5, -PI * 0.5 + TAU * k, 32, Color(0.4, 1, 0.5), 7, true)
 	if fight.mode == "coop":
-		_write(Vector2(50, 78), "WAVE %d" % maxi(1, fight.wave), 58, PAPER, _big, HORIZONTAL_ALIGNMENT_LEFT)
+		_write(Vector2(50, 78), fight.hud_left, 58, PAPER, _big, HORIZONTAL_ALIGNMENT_LEFT)
 		_write(Vector2(size.x - 50, 78), "%d" % fight.score, 58, GOLD, _big, HORIZONTAL_ALIGNMENT_RIGHT)
 		for f in fight.fighters:
-			if f.team != 0 and f.alive() and f != fight.boss and f.hp < f.max_hp:
-				var p := cam.unproject_position(f.center() + Vector3(0, 1.1 * f.size, 0))
-				draw_rect(Rect2(p - Vector2(34, 5), Vector2(68, 10)), INK)
-				draw_rect(Rect2(p - Vector2(32, 3), Vector2(64 * f.hp / f.max_hp, 6)), Color(1, 0.35, 0.3))
-		if fight.boss and is_instance_valid(fight.boss):
-			var bar := Rect2(size.x * 0.5 - 420, 70, 840, 30)
-			_write(Vector2(size.x * 0.5, 56), fight.boss.title, 44, Color(1, 0.45, 0.4), _big)
+			if f.team != 0 and f.alive() and not f in fight.bosses and f.hp < f.max_hp:
+				_life_line(cam.unproject_position(f.center() + Vector3(0, 1.1 * f.size, 0)), f)
+		var row := 0
+		for b in fight.bosses:
+			if not is_instance_valid(b):
+				continue
+			var bar := Rect2(size.x * 0.5 - 420, 70 + row * 88, 840, 30)
+			row += 1
+			_write(Vector2(size.x * 0.5, bar.position.y - 14), b.title, 44, Color(1, 0.45, 0.4) if b.alive() else Color(0.6, 0.6, 0.65), _big)
 			_panel(bar.grow(5), INK, 14)
-			_panel(Rect2(bar.position, Vector2(maxf(20.0, bar.size.x * fight.boss.hp / fight.boss.max_hp), bar.size.y)), Color(0.93, 0.2, 0.3), 10)
+			if b.alive():
+				_panel(Rect2(bar.position, Vector2(maxf(20.0, bar.size.x * b.hp / b.max_hp), bar.size.y)), Color(0.93, 0.2, 0.3), 10)
+		if fight.guest and is_instance_valid(fight.guest):
+			var g := fight.guest
+			var bar := Rect2(size.x * 0.5 - 300, 70, 600, 26)
+			_write(Vector2(size.x * 0.5, 56), g.title, 42, GOLD, _big)
+			_panel(bar.grow(5), INK, 14)
+			if g.alive():
+				_panel(Rect2(bar.position, Vector2(maxf(20.0, bar.size.x * g.hp / g.max_hp), bar.size.y)), GOLD if g.hp > g.max_hp * 0.3 or fmod(_age, 0.4) < 0.25 else Color(1, 0.2, 0.2), 10)
+		if fight.hud_tip != "":
+			_write(Vector2(size.x * 0.5, 100 + row * 88), fight.hud_tip, 32, PAPER)
 	if fight.banner != "" and fight.banner_age < 1.5 and screen == "hud":
 		var t := fight.banner_age
-		var pop := 1.0 + 1.6 * exp(-t * 14.0)
 		var tint := fight.banner_color
 		tint.a = clampf((1.5 - t) * 4.0, 0.0, 1.0)
-		draw_set_transform(Vector2(size.x * 0.5, size.y * 0.36), -0.035, Vector2.ONE * pop)
-		_write(Vector2.ZERO, fight.banner, 170, tint, _big)
-		draw_set_transform(Vector2.ZERO)
+		_write(Vector2(size.x * 0.5, size.y * 0.3), fight.banner, 84, tint, _big, HORIZONTAL_ALIGNMENT_CENTER, 0.0)

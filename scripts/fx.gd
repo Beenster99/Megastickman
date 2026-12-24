@@ -1,12 +1,10 @@
 extends Node
-## Screen shake, hit-stop, particles and comic-book words. Autoloaded as Fx.
-
-const POWS := ["POW!", "BIFF!", "WHAM!", "CRACK!", "BONK!", "THWACK!", "OOF!", "KAPOW!"]
+## Screen shake, slow motion, particles and small floating notes. Autoloaded as Fx.
 
 var shake := 0.0
 ## 3D node that effects are added to. Set by the running match.
 var stage: Node3D
-var font: Font = preload("res://fonts/Bangers.ttf")
+var font: Font = preload("res://fonts/LilitaOne.ttf")
 
 var _slow_until := 0
 var _slow_scale := 1.0
@@ -127,6 +125,7 @@ func flash(pos: Vector3, color: Color, radius: float, time := 0.12) -> void:
 	tw.chain().tween_callback(m.queue_free)
 
 
+## A small note that drifts up, for the co-op modes.
 func word(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 	if not is_instance_valid(stage):
 		return
@@ -134,8 +133,8 @@ func word(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 	l.text = text
 	l.font = font
 	l.font_size = 128
-	l.outline_size = 36
-	l.pixel_size = 0.0065 * size
+	l.outline_size = 0
+	l.pixel_size = 0.0034 * minf(size, 1.4)
 	l.modulate = color
 	l.outline_modulate = Color(0.06, 0.04, 0.1)
 	l.no_depth_test = true
@@ -144,25 +143,18 @@ func word(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
 	l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	stage.add_child(l)
 	l.global_position = pos + Vector3(randf_range(-0.3, 0.3), 0.6, 1.2)
-	l.rotation.z = randf_range(-0.25, 0.25)
-	l.scale = Vector3.ONE * 0.3
 	var tw := l.create_tween()
-	tw.tween_property(l, "scale", Vector3.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "global_position:y", l.global_position.y + 0.8, 0.35).set_ease(Tween.EASE_IN)
+	tw.tween_property(l, "global_position:y", l.global_position.y + 0.8, 0.9)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.35).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(l, "outline_modulate:a", 0.0, 0.35).set_ease(Tween.EASE_IN)
 	tw.tween_callback(l.queue_free)
 
 
 func impact(pos: Vector3, power: float, color: Color) -> void:
 	var p := Vector3(pos.x, pos.y, 0.5)
-	flash(p, Color(1, 1, 0.85, 0.9), 0.25 + power * 0.45)
-	burst(p, Color(1, 0.95, 0.6), 6 + int(power * 10), 6.0 + power * 8.0, 0.07 + power * 0.04)
-	burst(p, color, 4 + int(power * 6), 5.0 + power * 5.0, 0.08, Vector3.UP, 120.0, 0.6, 20.0, true)
-	add_shake(0.12 + power * 0.4)
-	slow(0.03 + power * 0.06)
-	if power > 0.55 and randf() < 0.75:
-		word(pos, POWS.pick_random(), Color(1, 0.85, 0.2), 0.7 + power * 0.6)
+	burst(p, color, 5 + int(power * 9), 5.0 + power * 7.0, 0.06 + power * 0.03, Vector3.UP, 140.0, 0.6, 20.0, true)
+	add_shake(0.06 + power * 0.25)
+	if power > 0.5:
+		slow(0.05, 0.2)
 
 
 ## Damages, launches and shakes everything within the radius.

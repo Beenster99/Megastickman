@@ -91,6 +91,11 @@ var gravity := 1.0
 var surfaces: Array[Dictionary] = []
 var thin: Array[Dictionary] = []
 var time := 0.0
+## Top of the lava, which rises in some arenas.
+var lava_y := -INF
+var _lava_mesh: Node3D
+var _back: Node3D
+var _rotor: Node3D
 var _movers: Array[Dictionary] = []
 var _saws: Array[Dictionary] = []
 var _planks: Array[RigidBody3D] = []
@@ -101,10 +106,67 @@ var _rng := RandomNumberGenerator.new()
 static func create(arena_id: String) -> Arena:
 	var a := Arena.new()
 	a.id = arena_id
-	a.def = ARENAS[arena_id]
+	a.def = define(arena_id)
 	a.theme = THEMES[a.def.theme]
 	a.gravity = a.def.get("gravity", 1.0)
 	return a
+
+
+## Looks up an arena. Some ids are recipes, such as "tower:0:1234" (stage and
+## seed) or "heist:dojo:1" (base arena and side), so a friend's computer can
+## build exactly the same one from the id alone.
+static func define(arena_id: String) -> Dictionary:
+	var part := arena_id.split(":")
+	match part[0]:
+		"tower": return _tower(int(part[1]), int(part[2]))
+		"heist":
+			var d: Dictionary = ARENAS[part[1]].duplicate()
+			var side := 1.0 if part[2] == "1" else -1.0
+			var spot: Vector2 = {"rooftop": Vector2(9.0, 0), "dojo": Vector2(8.8, 0), "sawmill": Vector2(9.8, 0),
+				"ice": Vector2(9.6, 1.6), "factory": Vector2(10.4, 0)}[part[1]]
+			d.van = Vector3(spot.x * side, spot.y, 0)
+			d.vault = Vector3(-spot.x * side, spot.y, 0)
+			d.erase("crates")
+			return d
+	return ARENAS[arena_id]
+
+
+static func _tower(stage: int, seed_no: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_no
+	var height: float = ClimbMode.HEIGHT[stage]
+	var list := [[0, 0, 17, 3, "solid"]]
+	var rests: Array[float] = []
+	var x := 0.0
+	var y := 0.0
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	var step := 0
+	while y < height - 4.0:
+		step += 1
+		y += rng.randf_range(2.6, 3.1)
+		if step % 5 == 0:
+			# A resting floor: wide, so everyone fits.
+			list.append([0, y, 11, 0.35, "thin"])
+			rests.append(y)
+			x = 0.0
+			continue
+		side = -side if rng.randf() < 0.7 else side
+		x = clampf(x + side * rng.randf_range(2.8, 4.6), -7.0, 7.0)
+		if absf(x) > 6.5:
+			side = -signf(x)
+		var w := rng.randf_range(3.6, 5.2) - stage * 0.4
+		if stage > 0 and rng.randf() < 0.25:
+			list.append([x, y, w, 0.4, "move", {"dx": 1.6, "dy": 0.0, "period": rng.randf_range(4.0, 6.0)}])
+		else:
+			list.append([x, y, w, 0.35, "thin"])
+		if rng.randf() < 0.55:
+			# A second way up.
+			var other := clampf(x - signf(x + 0.01) * rng.randf_range(6.0, 8.5), -7.5, 7.5)
+			list.append([other, y + rng.randf_range(-0.4, 0.4), w * 0.85, 0.35, "thin"])
+	height = y + 2.9
+	list.append([0, height, 12, 0.35, "thin"])
+	return {"name": "The Tower", "theme": ["lava", "day", "space"][stage], "bounds": [-11, 11, -9, height + 9.0],
+		"platforms": list, "lava": -7.5, "tall": height, "rests": rests}
 
 
 func _ready() -> void:
@@ -122,10 +184,24 @@ func _ready() -> void:
 		_bridge(def.bridge[0], def.bridge[1], def.bridge[2])
 	if def.has("lava"):
 		_lava(def.lava)
+	if def.has("tall"):
+		_helicopter(Vector3(0, def.tall + 3.2, -3.5))
+	if def.has("van"):
+		_van(def.van)
+		_vault(def.vault)
 	_animate(0.0)
 
 
+## Keeps the backdrop behind the camera in arenas that scroll.
+func follow(y: float) -> void:
+	if def.has("tall"):
+		_back.position.y = maxf(0.0, y - 5.0) * 0.93
+
+
 func _scenery() -> void:
+	_back = Node3D.new()
+	_back.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_back)
 	var sky := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(230, 115)
@@ -140,7 +216,7 @@ func _scenery() -> void:
 	quad.material = sm
 	sky.mesh = quad
 	sky.position = Vector3(0, 2, -75)
-	add_child(sky)
+	_back.add_child(sky)
 	for layer in 2:
 		var z := -46.0 if layer == 0 else -24.0
 		var tint: Color = theme.far if layer == 0 else theme.near
@@ -187,7 +263,7 @@ func _silhouette(shape: String, x: float, w: float, h: float, z: float, mat: Mat
 			var lit := Fx.flat(tint.lightened(0.22))
 			var win := BoxMesh.new()
 			win.size = Vector3(0.45, 0.65, 0.1)
-			for i in int(w * h / 14.0):
+			for i in int(w * h / 60.0):
 				_still(win, lit, Vector3(x + _rng.randf_range(-0.4, 0.4) * w, base + _rng.randf_range(0.3, 0.95) * h, z + 0.6))
 	_still(mesh, mat, Vector3(x, base + h * 0.5, z))
 
@@ -198,7 +274,7 @@ func _still(mesh: Mesh, mat: Material, at: Vector3) -> MeshInstance3D:
 	m.material_override = mat
 	m.position = at
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
+	_back.add_child(m)
 	return m
 
 
@@ -240,8 +316,8 @@ func _platform(p: Array) -> void:
 
 
 func _dress(body: Node3D, w: float, h: float, type: String, opt: Dictionary) -> void:
-	var ground: Color = theme.ground
-	var trim: Color = theme.trim
+	var ground: Color = theme.ground.darkened(0.45)
+	var trim: Color = ground.lightened(0.16)
 	if type == "bounce":
 		ground = Color(0.35, 0.3, 0.9)
 		trim = Color(0.4, 1, 0.9)
@@ -251,18 +327,6 @@ func _dress(body: Node3D, w: float, h: float, type: String, opt: Dictionary) -> 
 	(core.mesh as BoxMesh).material = Toon.make(ground, 0.045)
 	var top := Weapons.box(body, Vector3(w + 0.14, lip, depth + 0.14), trim, Vector3(0, h * 0.5 - lip * 0.5, -0.4))
 	(top.mesh as BoxMesh).material = Toon.make(trim, 0.045)
-	if h > 1.5:
-		for i in int(w * h / 7.0):
-			var c := ground.lightened(0.1) if i % 2 else ground.darkened(0.16)
-			var size := Vector3(_rng.randf_range(0.5, 1.3), _rng.randf_range(0.2, 0.42), 0.04)
-			var at := Vector3(_rng.randf_range(-0.5, 0.5) * (w - 1.6), _rng.randf_range(-0.5, 0.36) * (h - 0.8), depth * 0.5 - 0.39)
-			var d := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = size
-			bm.material = Toon.make(c, 0.0)
-			d.mesh = bm
-			d.position = at
-			body.add_child(d)
 	if type == "belt":
 		for i in int(w / 1.4):
 			var l := Label3D.new()
@@ -350,7 +414,72 @@ func _bridge(x0: float, x1: float, y: float) -> void:
 	surfaces.append({"body": _planks[4], "half": 0.12, "w": x1 - x0, "type": "bridge", "thin": false, "opt": {}})
 
 
+func _sign(at: Vector3, text: String, tint: Color, px := 0.006) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font = Fx.font
+	l.font_size = 128
+	l.outline_size = 30
+	l.pixel_size = px
+	l.modulate = tint
+	l.position = at
+	add_child(l)
+
+
+func _helicopter(at: Vector3) -> void:
+	var n := Node3D.new()
+	n.position = at
+	add_child(n)
+	var red := Color(0.93, 0.25, 0.25)
+	Weapons.ball(n, 1.3, red, Vector3.ZERO, Vector3(1.5, 1, 0.9))
+	Weapons.ball(n, 0.9, Color(0.6, 0.85, 1), Vector3(1.05, 0.15, 0.35), Vector3(1, 0.9, 0.9))
+	Weapons.tube(n, 0.38, 3.2, red, Vector3(-2.9, 0.25, 0), 0.12)
+	Weapons.box(n, Vector3(0.5, 1.2, 0.12), red, Vector3(-4.4, 0.7, 0))
+	Weapons.box(n, Vector3(0.14, 0.7, 0.14), Color(0.3, 0.3, 0.36), Vector3(0, 1.5, 0))
+	_rotor = Weapons.box(n, Vector3(6.4, 0.07, 0.3), Color(0.25, 0.25, 0.3), Vector3(0, 1.9, 0))
+	for z: float in [-0.7, 0.7]:
+		Weapons.box(n, Vector3(2.8, 0.09, 0.09), Color(0.3, 0.3, 0.36), Vector3(0.1, -1.6, z))
+	_sign(at + Vector3(0, 3.1, 0), "GET TO THE CHOPPER!", Color(1, 0.85, 0.3), 0.008)
+
+
+## Parked behind the action, so nobody bumps into it.
+func _van(at: Vector3) -> void:
+	var n := Node3D.new()
+	n.position = at + Vector3(0, 0, -1.75)
+	n.scale.x = signf(at.x)
+	add_child(n)
+	var paint := Color(0.2, 0.62, 0.6)
+	var dark := Color(0.14, 0.13, 0.2)
+	Weapons.box(n, Vector3(3.2, 1.9, 1.3), paint, Vector3(-0.1, 1.35, 0))
+	Weapons.box(n, Vector3(0.9, 1.15, 1.3), paint, Vector3(1.9, 0.98, 0))
+	Weapons.box(n, Vector3(0.5, 0.6, 1.34), Color(0.65, 0.88, 1), Vector3(1.72, 1.55, 0))
+	Weapons.box(n, Vector3(1.9, 1.5, 0.06), dark, Vector3(-0.4, 1.35, 0.66))
+	for x: float in [-1.0, 1.5]:
+		var c := Weapons.tube(n, 0.42, 0.25, dark, Vector3(x, 0.42, 0.62))
+		c.rotation_degrees = Vector3(90, 0, 0)
+	_sign(at + Vector3(0, 3.0, 0.2), "VAN", Color(0.5, 1, 0.6))
+
+
+func _vault(at: Vector3) -> void:
+	var n := Node3D.new()
+	n.position = at + Vector3(0, 0, -1.75)
+	add_child(n)
+	var steel := Color(0.6, 0.64, 0.74)
+	Weapons.box(n, Vector3(3.0, 2.8, 1.0), steel.darkened(0.35), Vector3(0, 1.4, 0))
+	var door := Weapons.tube(n, 1.08, 0.24, steel, Vector3(0, 1.4, 0.56))
+	door.rotation_degrees = Vector3(90, 0, 0)
+	var hub := Weapons.tube(n, 0.3, 0.2, Color(1, 0.8, 0.3), Vector3(0, 1.4, 0.75))
+	hub.rotation_degrees = Vector3(90, 0, 0)
+	for i in 3:
+		Weapons.box(n, Vector3(1.3, 0.1, 0.08), Color(1, 0.8, 0.3), Vector3(0, 1.4, 0.8), Vector3(0, 0, i * 60.0))
+	_sign(at + Vector3(0, 3.3, 0.2), "VAULT", Color(1, 0.85, 0.3))
+
+
 func _lava(y: float) -> void:
+	lava_y = y
+	_lava_mesh = Node3D.new()
+	_lava_mesh.position.y = y
+	add_child(_lava_mesh)
 	var m := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = Vector3(90, 8, 10)
@@ -361,19 +490,23 @@ func _lava(y: float) -> void:
 	mat.shader = sh
 	b.material = mat
 	m.mesh = b
-	m.position = Vector3(0, y - 4.0, -1.5)
+	m.position = Vector3(0, -4.0, -1.5)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
+	_lava_mesh.add_child(m)
 	var l := OmniLight3D.new()
 	l.light_color = Color(1, 0.4, 0.1)
 	l.light_energy = 3.0
 	l.omni_range = 16.0
-	l.position = Vector3(0, y + 1.0, 3)
-	add_child(l)
+	l.position = Vector3(0, 1.0, 3)
+	_lava_mesh.add_child(l)
 
 
 func _animate(dt: float) -> void:
 	time += dt
+	if _lava_mesh:
+		_lava_mesh.position.y = lava_y
+	if _rotor:
+		_rotor.rotation.y += dt * 25.0
 	for m in _movers:
 		var o: Dictionary = m.opt
 		var s := sin(time * TAU / o.period)
@@ -414,10 +547,10 @@ func _hazards(f: Fighter) -> void:
 						p.apply_central_force(Vector3(0, -330, 0))
 	if _burned.get(f, 0.0) > 0.0:
 		return
-	if def.has("lava") and c.y - 0.7 * f.size < def.lava:
+	if c.y - 0.7 * f.size < lava_y:
 		_burned[f] = 0.45
 		Sound.play("sizzle")
-		Fx.burst(Vector3(c.x, def.lava, 0.5), Color(1, 0.5, 0.1), 16, 10.0, 0.16, Vector3.UP, 40.0, 0.8, 16.0, true)
+		Fx.burst(Vector3(c.x, lava_y, 0.5), Color(1, 0.5, 0.1), 16, 10.0, 0.16, Vector3.UP, 40.0, 0.8, 16.0, true)
 		if f.alive():
 			f.invincible = 0.0
 			f.take_hit({"from": null, "damage": 34.0, "knock": Vector2(-signf(c.x) * 4.5, 19.0), "launch": true, "pos": c, "kind": "hazard", "quiet": true})
@@ -436,7 +569,7 @@ func _hazards(f: Fighter) -> void:
 
 ## A crate that has been hit or thrown hurts whoever it lands on.
 func _loose_crate(b: RigidBody3D) -> void:
-	if b.global_position.y < -15.0:
+	if b.global_position.y < -15.0 or b.global_position.y < lava_y - 1.0:
 		b.queue_free()
 		return
 	if not b.has_meta("hot_until") or Time.get_ticks_msec() > int(b.get_meta("hot_until")) or b.linear_velocity.length() < 6.0:
@@ -488,15 +621,20 @@ func surface_at(at: Vector3, drop: float) -> Dictionary:
 
 
 ## Surfaces safe to spawn on, widest first.
-func spawn_points(count: int) -> Array[Vector3]:
+## With "above", only counts surfaces from that height to a screen further up.
+func spawn_points(count: int, above := -INF) -> Array[Vector3]:
 	var spots: Array[Vector3] = []
 	for s in surfaces:
 		if s.type in ["bounce", "swing", "move", "bridge"] or absf(center_x(s)) > 11.0:
+			continue
+		if def.has("tall") and (absf(top_of(s) - above - 7.0) > 7.0 if above > -INF else top_of(s) > 0.1):
 			continue
 		var n := maxi(1, int(s.w / 3.2))
 		for i in n:
 			var x: float = center_x(s) + (i - (n - 1) * 0.5) * (s.w - 1.6) / maxf(1.0, n)
 			spots.append(Vector3(x, top_of(s) + 0.05, 0))
+	if spots.is_empty():
+		spots.append(Vector3(0, above + 7.0, 0))
 	var safe: Array[Vector3] = []
 	for p in spots:
 		var ok := true

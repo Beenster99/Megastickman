@@ -43,6 +43,5 @@ func _physics_process(dt: float) -> void:
 			var run := f.mover.velocity.x
 			f.take_hit({"from": by, "damage": 6.0, "knock": Vector2(run * 1.1 + f.face * 3.0, 9.5), "launch": true,
 				"pos": f.center() - Vector3(0, 0.8, 0), "kind": "hazard", "sfx": "slip"})
-			Fx.word(f.center(), "WHOOPS!", Color(1, 0.9, 0.2), 1.0)
 			queue_free()
 			return
