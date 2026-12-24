@@ -23,3 +23,14 @@ Lava Climb         Race the lava to the helicopter at the top of the tower.
 Chained Together   You share a stretchy rope. Pull it tight to trip people up.
 Stick Heist        Carry or throw the loot to the van before time runs out.
 Boss Rush          Five bosses in a row, each with a trick.
+
+PLAY ONLINE
+Everyone needs the same version of the game, up to four computers.
+1. One person chooses PLAY ONLINE, then HOST A GAME. If Windows asks whether
+   the game may use the network, choose Allow.
+2. They send the room code to their friends.
+3. Friends choose PLAY ONLINE, JOIN WITH A CODE, and type or paste it.
+4. The host picks versus or a co-op mode and presses START.
+The fight runs on the host's computer, so friends feel a small delay. Let the
+person with the best connection host. If friends can't get in, the host's lobby
+says what to do. More players on one computer can join in with another gamepad.

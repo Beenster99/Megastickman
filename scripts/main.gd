@@ -25,6 +25,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--autotest"):
 		add_child(load("res://scripts/autotest.gd").new())
+	elif args.has("--net-test"):
+		add_child(load("res://net/tests/peer.gd").new())
 	else:
 		show_menu()
 

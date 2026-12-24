@@ -956,7 +956,7 @@ func _join(epoch: int, target: Dictionary) -> void:
 		result = await _find_and_connect(epoch)
 	if epoch != _epoch or result == "ok":
 		return
-	_fail(result if not result.is_empty() else "Nobody answered at that address. Check that the host has the crew lobby open. If they have, "
+	_fail(result if not result.is_empty() else "Nobody answered at that address. Check that the host has the game open. If they have, "
 		+ "their router or Windows Firewall may be in the way: their lobby says what to do.")
 
 

@@ -45,7 +45,7 @@ func _expect(what: String, ok: bool) -> void:
 func _go() -> void:
 	var ui: Ui = main.ui
 	await _real(1200)
-	await _tap(KEY_DOWN); await _tap(KEY_DOWN)
+	await _tap(KEY_DOWN); await _tap(KEY_DOWN); await _tap(KEY_DOWN)
 	await _tap(KEY_ENTER)
 	_expect("how to fight opens", ui.screen == "controls")
 	await _real(300)
@@ -115,5 +115,45 @@ func _go() -> void:
 	await _tap(KEY_UP)
 	await _tap(KEY_ENTER)
 	_expect("the mode picker starts Lava Climb", main.fight.coop == "climb" and main.fight.arena.def.has("tall"))
+	await _online(ui)
 	print("FLOW ", "OK" if _fails == 0 else "%d FAILED" % _fails)
 	get_tree().quit(_fails)
+
+
+func _online(ui: Ui) -> void:
+	# Nothing may leave this computer during a test.
+	Net.introducer.base_url = "http://127.0.0.1:9"
+	Net.finder.stun_servers = PackedStringArray(["127.0.0.1:9"])
+	Net.finder.use_upnp = false
+	main.show_menu()
+	await _real(300)
+	await _tap(KEY_DOWN); await _tap(KEY_DOWN)
+	await _tap(KEY_ENTER)
+	_expect("play online opens", ui.screen == "online")
+	await _real(300)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_ENTER)
+	_expect("join asks for a code", ui.screen == "join" and ui._edit.visible)
+	ui._edit.text = "nonsense"
+	await _real(300)
+	await _tap(KEY_ENTER)
+	_expect("a wrong code is explained", ui.screen == "online" and ui._net_text.contains("room code"))
+	await _real(300)
+	await _tap(KEY_ENTER)
+	for i in 100:
+		await _real(100)
+		if ui.screen == "lobby":
+			break
+	_expect("hosting opens a lobby with a code", ui.screen == "lobby" and Net.get_join_code().length() == 11)
+	await _real(300)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_RIGHT)
+	_expect("the host changes the game", Net.lobby.coop == "chicken" and Net.lobby.game == "coop")
+	await _tap(KEY_UP)
+	await _tap(KEY_ENTER)
+	_expect("the host starts it", ui.screen == "hud" and main.fight.coop == "chicken")
+	await _real(300)
+	await _tap(KEY_ESCAPE)
+	_expect("an online fight goes on behind the menu", ui.screen == "pause" and not get_tree().paused)
+	ui._choose_id("menu")
+	_expect("leaving goes back to the title", ui.screen == "title" and not Net.online())

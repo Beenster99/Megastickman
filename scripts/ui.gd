@@ -68,18 +68,6 @@ func _on_net_state(state: String) -> void:
 			open("wait")
 			_net_text = "Looking for the game"
 		"reconnecting": open("wait")
-		"lobby" when Net.online():
-			if Net.is_host():
-				var game: String = "VERSUS" if _mode == "versus" else CoopMode.MODES[_coop].name.to_upper()
-				_items = [["start", "START"], ["game", "GAME  < %s >" % game], ["bots", "BOTS  < %d >" % _bot_count()], ["level", "BOT SKILL  < %s >" % _skill_name()]]
-				if _mode == "versus":
-					_items.append(["wins", "FIRST TO  < %d >" % _wins])
-				_items.append(["copy", "COPY THE CODE"])
-				if Net.get_host_link().long_code != "" and Net.get_host_link().status != "open":
-					_items.append(["copy_long", "COPY LONG CODE"])
-				_items.append(["menu", "CLOSE THE GAME"])
-			else:
-				_items = [["menu", "LEAVE"]]
 		"lobby":
 			if fight == null or fight.mode != "demo" or fight.remote:
 				main.show_menu()
@@ -144,7 +132,7 @@ func open(name: String) -> void:
 
 func _build_items() -> void:
 	match screen:
-		"title": _items = [["versus", "VERSUS"], ["coop", "CO-OP"], ["controls", "HOW TO FIGHT"], ["options", "OPTIONS"], ["quit", "QUIT"]]
+		"title": _items = [["versus", "VERSUS"], ["coop", "CO-OP"], ["online", "PLAY ONLINE"], ["controls", "HOW TO FIGHT"], ["options", "OPTIONS"], ["quit", "QUIT"]]
 		"online": _items = [["host", "HOST A GAME"], ["join", "JOIN WITH A CODE"], ["menu", "BACK"]]
 		"join": _items = [["connect", "JOIN"], ["paste", "PASTE THE CODE"], ["online", "BACK"]]
 		"wait": _items = [["menu", "CANCEL"]]
@@ -154,13 +142,25 @@ func _build_items() -> void:
 				_items.append(["to_lobby", "BACK TO THE LOBBY"])
 			_items.append(["menu", "LEAVE THE GAME" if Net.online() else "QUIT TO MENU"])
 		"results":
-			_items = [["again", "FIGHT AGAIN"]] if not Net.online() or Net.is_host() else []
+			_items = [["again", "FIGHT AGAIN"]] if not Net.online() or Net.is_host() else [["stay", "WAITING FOR THE HOST"]]
 			if Net.is_host():
 				_items.append(["to_lobby", "BACK TO THE LOBBY"])
 			_items.append(["menu", "LEAVE THE GAME" if Net.online() else "MAIN MENU"])
 		"options": _items = [["music", "MUSIC  < %d >" % main.settings.music], ["sfx", "SOUND EFFECTS  < %d >" % main.settings.sfx],
 			["fullscreen", "FULL SCREEN  < %s >" % ("ON" if main.settings.fullscreen else "OFF")], ["back", "BACK"]]
 		"controls": _items = [["back", "BACK"]]
+		"lobby" when Net.online():
+			if Net.is_host():
+				var game: String = "VERSUS" if _mode == "versus" else CoopMode.MODES[_coop].name.to_upper()
+				_items = [["start", "START"], ["game", "GAME  < %s >" % game], ["bots", "BOTS  < %d >" % _bot_count()], ["level", "BOT SKILL  < %s >" % _skill_name()]]
+				if _mode == "versus":
+					_items.append(["wins", "FIRST TO  < %d >" % _wins])
+				_items.append(["copy", "COPY THE CODE"])
+				if Net.get_host_link().long_code != "" and Net.get_host_link().status != "open":
+					_items.append(["copy_long", "COPY LONG CODE"])
+				_items.append(["menu", "CLOSE THE GAME"])
+			else:
+				_items = [["stay", "WAITING FOR THE HOST"], ["menu", "LEAVE THE GAME"]]
 		"lobby":
 			_items = [["start", "START"], ["bots", "BOTS  < %d >" % _bot_count()], ["level", "BOT SKILL  < %s >" % _skill_name()]]
 			if _mode == "versus":
@@ -492,7 +492,7 @@ func _draw() -> void:
 		"controls": _draw_controls()
 		"online", "join", "wait": _draw_online()
 	if Time.get_ticks_msec() < _note_until:
-		_write(Vector2(size.x * 0.5, size.y - 30), _note, 28, PAPER)
+		_write(Vector2(size.x * 0.5, size.y - 30 if screen != "lobby" else 48.0), _note, 28, PAPER)
 	if fight and is_instance_valid(fight) and fight.wipe > 0.0:
 		var k := fight.wipe * fight.wipe
 		draw_rect(Rect2(0, 0, size.x, size.y * 0.5 * k), INK)
@@ -602,11 +602,10 @@ func _slot_note(s: Dictionary) -> String:
 
 func _draw_online_lobby() -> void:
 	if not Net.is_host():
-		_write(Vector2(size.x * 0.5, 640), "Waiting for the host to start", 40, PAPER)
-		_menu(size.x * 0.5, 760, 54, 76)
+		_menu(size.x * 0.5, 700, 50, 76)
 		return
 	_write(Vector2(size.x * 0.5, 618), "Room code:  " + Net.get_join_code(), 46, GOLD, _big)
-	_menu(size.x * 0.5, 690, 40, 54)
+	_menu(size.x * 0.5, 688, 38, 51)
 	var link := Net.get_host_link()
 	if not link.text.is_empty():
 		_wrapped(Vector2(330, 700), link.text, 22, Color(1, 1, 1, 0.8), 500.0)
@@ -640,8 +639,6 @@ func _draw_results() -> void:
 		for i in n:
 			_write(Vector2(size.x * 0.5 + (i - (n - 1) * 0.5) * 300, 410), fight.roster[i].name, 40, Fight.COLORS[i].lightened(0.2))
 			_write(Vector2(size.x * 0.5 + (i - (n - 1) * 0.5) * 300, 490), str(result.wins[i]), 72, PAPER, _big)
-	if Net.online() and not Net.is_host():
-		_write(Vector2(size.x * 0.5, 620), "Waiting for the host to start the next fight", 34, PAPER)
 	_menu(size.x * 0.5, 690)
 
 
@@ -692,7 +689,7 @@ func _draw_hud() -> void:
 	var list := fight.players
 	if fight.mode == "versus":
 		# Rounds won, and nothing else to look at.
-		for i in list.size():
+		for i in mini(list.size(), fight.wins.size()):
 			var x := size.x * 0.5 + (i - (list.size() - 1) * 0.5) * 110.0
 			draw_circle(Vector2(x, 58), 34, Color(INK, 0.55))
 			_write(Vector2(x, 75), str(fight.wins[i]), 48, list[i].color if list[i].alive() else Color(0.5, 0.5, 0.55), null, HORIZONTAL_ALIGNMENT_CENTER, 0.0)
@@ -704,7 +701,7 @@ func _draw_hud() -> void:
 			continue
 		var p := cam.unproject_position(c + Vector3(0, 1.15 * f.size, 0))
 		if f.alive():
-			var human: bool = fight.roster[f.index].device != null
+			var human: bool = f.index < fight.roster.size() and fight.roster[f.index].device != null
 			if human and screen == "hud" and (fight.round_time < 3.0 or p != p.clamp(Vector2.ZERO, size)):
 				# Who is who, for the first few seconds or when off screen.
 				var q := p.clamp(Vector2(50, 60), size - Vector2(50, 60))

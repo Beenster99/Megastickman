@@ -1,12 +1,13 @@
 # MegaStickMan
 
-A fast stickman brawler for 1 to 4 players on one Windows PC. Plain stick men on
+A fast stickman brawler for 1 to 4 players, on one Windows PC or online. Plain stick men on
 wobbly physics punch, kick, block and throw each other, and silly guns fall from
 the sky. Made with Godot 4.7 and Jolt physics.
 
 - **Versus:** last stick standing wins the round. Bots fill empty slots.
 - **Co-op:** six modes against the computer: Survival, Golden Chicken, Lava Climb,
   Chained Together, Stick Heist and Boss Rush.
+- **Online:** up to four computers with a ten-letter room code, in versus and co-op.
 - 10 arenas, each four or five storeys high, 14 weapons, 6 original club and trance tracks.
 
 Controls are in [tools/player_readme.txt](tools/player_readme.txt) and in the game.
@@ -36,6 +37,8 @@ Windows export templates.
 | `scripts/coop/` | The rules of each co-op mode |
 | `scripts/ai_brain.gd`, `human_brain.gd` | Bots, and keyboard, mouse and gamepad input |
 | `scripts/ui.gd` | Menus and the in-fight display |
+| `net/net.gd` | Online play: the lobby, friends' buttons and the way through routers |
+| `scripts/replica.gd` | Packs the host's fight about 60 times a second, and shows it on friends' screens |
 | `tools/make_music.py` | Synthesises the soundtrack |
 
 ## Test it
@@ -46,6 +49,17 @@ Windows export templates.
     godot --headless --path . --fixed-fps 120 -- --autotest --mode=coop --coop=climb --bots=3 --seconds=60
     # Fake key presses go through every menu, a versus match and a co-op game
     godot --headless --path . -- --autotest --flow=1
+    # Several copies play online against each other, over bad connections and dropouts
+    python3 net/tests/run_online.py
+
+## Online play
+
+It connects homes the way Venturer does. The host's computer runs the fight over
+UDP. The room code finds it through sealed messages on ntfy.sh, then STUN, UPnP
+and hole punching look for a way through the routers. Friends send only their
+buttons, and their game draws what the host sends, so everyone sees the same
+fight and friends feel their connection's delay. When somebody drops out a bot
+takes over until they return.
 
 ## Credits
 
