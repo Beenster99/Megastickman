@@ -1,0 +1,44 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="MegaStickMan"
+config/version="0.1.0"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.09, 0.07, 0.16, 1)
+boot_splash/show_image=false
+config/icon="res://icon.png"
+
+[audio]
+
+buses/default_bus_layout="res://bus_layout.tres"
+
+[autoload]
+
+Sound="*res://scripts/sound.gd"
+Fx="*res://scripts/fx.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=10
+common/physics_interpolation=true
+3d/physics_engine="Jolt Physics"
+3d/default_gravity=26.0
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096

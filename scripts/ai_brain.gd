@@ -1,0 +1,383 @@
+class_name AiBrain
+extends RefCounted
+## Computer fighter. Finds a path between platforms, then boxes or shoots.
+
+## 0 is a punchbag, 1 blocks and reacts like a good player.
+var skill := 0.6
+var likes_weapons := true
+var style := "brawler"  # brawler, kicker, grappler
+
+var _target: Fighter
+var _retarget := 0.0
+var _wait := 0.6
+var _combo_left := 0
+var _combo_gap := 0.0
+var _guard := 0.0
+var _seen_attack := false
+var _air_wait := 0.0
+var _path_age := 0.0
+var _next := {}
+var _goal_surface := {}
+var _aim_error := 0.0
+var _stuck := 0.0
+var _last_x := 0.0
+var _weave := 0.0
+var _committed := 0.0
+var _pushing := false
+## True while mid-jump toward a platform that is still within reach.
+var _making_it := false
+var _shop_time := 0.0
+var _shop_ban := 0.0
+## Ledge being aimed for while falling. Kept until landing, so as not to dither.
+var _rescue := {}
+
+
+func _init(how_good := 0.6, how := "brawler") -> void:
+	skill = how_good
+	style = how
+	_wait = randf_range(0.3, 0.9)
+
+
+func think(f: Fighter, c: Ctl, dt: float) -> void:
+	var fight: Fight = f.match_node
+	if not fight or not fight.live:
+		return
+	_making_it = false
+	_retarget -= dt
+	_wait -= dt
+	_combo_gap -= dt
+	_guard -= dt
+	_air_wait -= dt
+	_weave += dt
+	_committed -= dt
+	if _retarget <= 0.0 or not is_instance_valid(_target) or not _target.alive():
+		_retarget = randf_range(0.3, 0.6)
+		_target = _pick_target(f)
+		_aim_error = randfn(0.0, lerpf(0.22, 0.05, skill))
+	if not _target:
+		return
+	if f.state == Fighter.HELD:
+		c.punch = randf() < 0.02 + skill * 0.07
+		return
+	if f.state == Fighter.HOLD:
+		_grapple(f, c)
+		return
+
+	var me := f.mover.global_position
+	var foe := _target.center()
+	foe.y -= 0.95 * _target.size
+	var gap := foe - me
+	var goal := foe
+	var armed := f.weapon != ""
+	var gun: bool = armed and not Weapons.DEFS[f.weapon].get("melee", false)
+
+	_shop_ban -= dt
+	if _shop_time > 3.5:
+		# Been after that weapon for ages and it is clearly out of reach.
+		_shop_time = 0.0
+		_shop_ban = 5.0
+	if likes_weapons and not armed and absf(gap.x) > 2.2 and _shop_ban <= 0.0:
+		var w: Pickup = fight.nearest_pickup(f.center(), 9.0)
+		if w and w.global_position.y < me.y + 5.0:
+			goal = w.global_position
+			_shop_time += dt
+			if f.center().distance_to(w.global_position) < 1.5 * f.size:
+				c.grab = randf() < 0.2
+	if gun and _can_see(f, foe + Vector3(0, 0.95 * _target.size, 0)):
+		_shoot(f, c, gap)
+		_stay_safe(f, c, fight)
+		return
+
+	_travel(f, c, fight, goal, dt)
+	var close := 1.25 * f.size
+	if absf(gap.y) < 1.5 * f.size and absf(gap.x) < close + 0.5:
+		_brawl(f, c, gap, close)
+	_stay_safe(f, c, fight)
+
+
+func is_attacking(who: Fighter) -> bool:
+	return _committed > 0.0 and _target == who
+
+
+func _pick_target(f: Fighter) -> Fighter:
+	var best: Fighter = null
+	var score := INF
+	for o: Fighter in f.get_tree().get_nodes_in_group("fighters"):
+		if o == f or o.team == f.team or not o.alive():
+			continue
+		var d := o.center() - f.center()
+		var s := absf(d.x) + absf(d.y) * 1.7 + (0.0 if o != _target else -2.0) + randf() * 2.0
+		if s < score:
+			score = s
+			best = o
+	return best
+
+
+func _can_see(f: Fighter, at: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(f.center() + Vector3(0, 0.2, 0), at, Layers.WORLD)
+	return f.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func _shoot(f: Fighter, c: Ctl, gap: Vector3) -> void:
+	var to := _target.center() - f.center() - Vector3(0, 0.2, 0)
+	var a := atan2(to.y, to.x) + _aim_error * (1.0 + 0.4 * sin(_weave * 3.0))
+	c.aim = Vector2(cos(a), sin(a))
+	var dist := absf(gap.x)
+	if dist < 3.0:
+		c.move.x = -signf(gap.x)
+	elif dist > 8.5:
+		c.move.x = signf(gap.x)
+	else:
+		c.move.x = 0.5 * signf(sin(_weave * 1.7))
+	if dist < 1.3 and _wait <= 0.0:
+		c.kick = true
+		_wait = 0.6
+		return
+	c.punch_held = fmod(_weave, 1.3) < 0.4 + skill * 0.8
+	if _wait <= 0.0:
+		c.punch = true
+		_wait = lerpf(0.9, 0.3, skill) * randf_range(0.7, 1.3)
+
+
+func _grapple(f: Fighter, c: Ctl) -> void:
+	c.move.x = f.face * 0.5
+	if _wait > 0.0:
+		return
+	_wait = 0.25
+	if randf() < 0.55:
+		c.punch = true
+	else:
+		c.move = [Vector2(f.face, 0.2), Vector2(-f.face, 0.2), Vector2(0, 1)].pick_random()
+		c.kick = true
+
+
+func _brawl(f: Fighter, c: Ctl, gap: Vector3, close: float) -> void:
+	# React to an incoming swing by covering up.
+	var swinging := _target.state == Fighter.ATTACK and _target.face * gap.x < 0.0
+	if swinging and not _seen_attack and randf() < skill * 0.75:
+		_guard = randf_range(0.25, 0.5)
+	_seen_attack = swinging
+	if _guard > 0.0 and _combo_left == 0:
+		c.block = true
+		c.move = Vector2(signf(gap.x) * 0.2, 0)
+		return
+	if absf(gap.x) < close * 0.6:
+		c.move.x = 0.0
+	if _combo_left > 0:
+		c.move.x = signf(gap.x) * 0.4
+		if _combo_gap <= 0.0:
+			_combo_left -= 1
+			_combo_gap = 0.17
+			if _combo_left == 0 and style == "kicker":
+				c.kick = true
+			else:
+				c.punch = true
+		return
+	if _wait > 0.0:
+		# Circle just outside range between attacks.
+		if absf(gap.x) < close * 1.1:
+			c.move.x = -signf(gap.x) * (0.5 + 0.4 * sin(_weave * 5.0))
+		return
+	if not (f.match_node as Fight).may_attack(f, _target):
+		c.move.x = -signf(gap.x) * 0.6
+		_wait = 0.25
+		return
+	_committed = 0.7
+	_wait = lerpf(1.3, 0.32, skill) * randf_range(0.7, 1.4)
+	c.move.x = signf(gap.x) * 0.4
+	var roll := randf()
+	if _target.blocking and roll < 0.55:
+		c.grab = f.weapon == ""
+		c.punch = f.weapon != ""
+	elif style == "grappler" and roll < 0.45 and f.weapon == "":
+		c.grab = true
+	elif style == "kicker" and roll < 0.7:
+		_random_kick(f, c)
+	elif roll < 0.55:
+		_combo_left = randi_range(1, 3)
+		_combo_gap = 0.0
+	elif roll < 0.85:
+		_random_kick(f, c)
+	elif roll < 0.93:
+		c.move = Vector2(0, 1)
+		c.punch = true
+	else:
+		c.grab = f.weapon == ""
+
+
+func _random_kick(f: Fighter, c: Ctl) -> void:
+	c.kick = true
+	var r := randf()
+	if r < 0.25:
+		c.move = Vector2(0, -1)
+	elif r < 0.5:
+		c.move = Vector2(0, 1)
+	elif r < 0.65 and f.on_floor:
+		c.kick = false
+		c.jump = true
+		_combo_left = 1
+		_combo_gap = 0.16
+
+
+## Walks and jumps toward a point, going platform by platform.
+func _travel(f: Fighter, c: Ctl, fight: Fight, goal: Vector3, dt: float) -> void:
+	var arena := fight.arena
+	var me := f.mover.global_position
+	var here := arena.surface_under(f, 0.6)
+	_path_age -= dt
+	if not here.is_empty() and (f.on_floor or here.type == "bounce") and _path_age <= 0.0:
+		_path_age = 0.25
+		_goal_surface = arena.surface_at(goal + Vector3(0, 0.3, 0), 12.0)
+		_next = _step_toward(arena, here, _goal_surface)
+	if f.on_floor:
+		_stuck = _stuck + dt if absf(me.x - _last_x) < 0.02 and _pushing else 0.0
+		_last_x = me.x
+		_rescue = {}
+	if here.is_empty() and f.on_floor:
+		c.move.x = signf(goal.x - me.x)
+		return
+	if _next.is_empty() or (f.on_floor and _next.body == here.get("body")):
+		# Same platform: just walk over.
+		var dx := goal.x - me.x
+		c.move.x = signf(dx) if absf(dx) > 0.7 else 0.0
+		if _stuck > 0.25 and f.on_floor:
+			# Something is in the way: hop it or boot it.
+			if randf() < 0.6:
+				c.jump = true
+			else:
+				c.kick = true
+			_stuck = -0.3
+		return
+	var top := arena.top_of(_next)
+	var cx := arena.center_x(_next)
+	var half: float = _next.w * 0.5
+	var over := absf(me.x - cx) < half - 0.3
+	var toward := signf(cx - me.x)
+	if f.on_floor:
+		var rise := top - me.y
+		if rise > 0.5:
+			if _next.thin:
+				# Get underneath and jump up through it.
+				c.move.x = 0.0 if over else toward
+				if absf(me.x - cx) < half + 1.6:
+					c.jump = _air_wait <= 0.0
+			else:
+				c.move.x = toward
+				var edge_gap := absf(me.x - cx) - half
+				if edge_gap < 2.6 or _at_edge(arena, here, me.x, toward):
+					c.jump = _air_wait <= 0.0
+		elif over:
+			if here.get("thin", false):
+				c.move.y = -1.0
+				c.jump = _air_wait <= 0.0
+			else:
+				c.move.x = signf(goal.x - me.x + 0.01)
+		else:
+			c.move.x = toward
+			var level_gap := absf(me.x - cx) - half
+			if _at_edge(arena, here, me.x, toward) and level_gap > 1.0:
+				c.jump = _air_wait <= 0.0
+		if c.jump:
+			_air_wait = 0.35
+			c.jump_held = true
+	elif not _rescue.is_empty():
+		var lx := arena.center_x(_rescue)
+		c.jump_held = true
+		c.move.x = signf(lx - me.x) if absf(me.x - lx) > _rescue.w * 0.5 - 0.8 else 0.0
+	else:
+		c.jump_held = true
+		c.move.x = 0.0 if over and me.y > top - 0.5 and absf(me.x - cx) < half - 0.6 else toward
+		var lift := maxf(0.0, f.mover.velocity.y)
+		var reach := me.y + lift * lift / (52.0 * arena.gravity) + (2.0 / arena.gravity if f._air_jumps > 0 else 0.0)
+		_making_it = reach >= top - 0.2
+		if not _making_it:
+			# That jump is not going to make it, so land on whatever is nearest.
+			var land := _landing(arena, me)
+			if not land.is_empty():
+				_rescue = land
+				var lx := arena.center_x(land)
+				c.move.x = signf(lx - me.x) if absf(me.x - lx) > land.w * 0.5 - 0.8 else 0.0
+				_air_wait = 0.1
+		if f.mover.velocity.y < 0.5 and _air_wait <= 0.0 and (me.y < top + 0.1 or not over and me.y < top + 1.0):
+			c.jump = true
+			_air_wait = 0.5
+
+
+func _landing(arena: Arena, at: Vector3) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for s in arena.surfaces:
+		if arena.top_of(s) > at.y + 0.9:
+			continue
+		var d := maxf(0.0, absf(arena.center_x(s) - at.x) - s.w * 0.5) + (at.y - arena.top_of(s)) * 0.2
+		if d < best_d:
+			best_d = d
+			best = s
+	return best
+
+
+func _at_edge(arena: Arena, s: Dictionary, x: float, dir: float) -> bool:
+	if s.is_empty():
+		return false
+	return (x - arena.center_x(s)) * dir > s.w * 0.5 - 0.75
+
+
+## Breadth-first search over platforms that can be reached by a jump or drop.
+func _step_toward(arena: Arena, from: Dictionary, to: Dictionary) -> Dictionary:
+	if to.is_empty() or from.body == to.body:
+		return {}
+	var queue: Array[Dictionary] = [from]
+	var came := {from.body: {}}
+	while not queue.is_empty():
+		var s: Dictionary = queue.pop_front()
+		if s.body == to.body:
+			while came[s.body].body != from.body:
+				s = came[s.body]
+			return s
+		for n in arena.surfaces:
+			if came.has(n.body):
+				continue
+			var rise := arena.top_of(n) - arena.top_of(s)
+			var gap: float = absf(arena.center_x(n) - arena.center_x(s)) - (n.w + s.w) * 0.5
+			if rise < 4.3 / arena.gravity and gap < 6.5 - maxf(0.0, rise) * 0.7:
+				came[n.body] = s
+				queue.append(n)
+	return {}
+
+
+## Overrides everything else to avoid pits, lava and saws.
+func _stay_safe(f: Fighter, c: Ctl, fight: Fight) -> void:
+	var arena := fight.arena
+	var me := f.mover.global_position
+	if f.on_floor:
+		var ahead := me + Vector3(signf(c.move.x) * 0.9 + f.mover.velocity.x * 0.1, 0.2, 0)
+		if absf(c.move.x) > 0.1 and not c.jump and arena.surface_at(ahead, 9.0).is_empty():
+			c.move.x = 0.0
+			if absf(f.mover.velocity.x) > 3.0:
+				c.move.x = -signf(f.mover.velocity.x)
+	elif not _making_it and arena.surface_at(me + Vector3(f.mover.velocity.x * 0.15, 0.2, 0), 14.0).is_empty():
+		# Over a pit: head for the closest ledge and save the double jump.
+		var best := _rescue
+		var best_d := INF if best.is_empty() else -INF
+		for s in arena.surfaces:
+			var d := maxf(0.0, absf(arena.center_x(s) - me.x) - s.w * 0.5) + maxf(0.0, arena.top_of(s) - me.y) * 0.8
+			if d < best_d:
+				best_d = d
+				best = s
+		_rescue = best
+		if not best.is_empty():
+			c.move.x = signf(arena.center_x(best) - me.x)
+			c.jump_held = true
+			if f.mover.velocity.y < -2.0 and me.y < arena.top_of(best) + 0.6 and _air_wait <= 0.0:
+				c.jump = true
+				_air_wait = 0.4
+			if c.kick:
+				c.kick = false
+	_pushing = absf(c.move.x) > 0.5
+	for s in arena.saw_positions():
+		var d: Vector3 = s - f.center()
+		if absf(d.y) < 1.9 and absf(d.x) < 2.6:
+			c.move.x = -signf(d.x)
+			if absf(d.x) < 1.9 and f.on_floor and _air_wait <= 0.0:
+				c.jump = true
+				_air_wait = 0.4

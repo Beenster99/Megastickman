@@ -1,0 +1,185 @@
+extends Node
+## Plays the game by itself for testing. Example:
+##   godot --path . -- --autotest --mode=versus --bots=4 --seconds=60 --shots=/tmp/shots
+##
+## Prints one summary line per second of game time, and fails loudly on limbs
+## that explode, fly apart or turn into NaN.
+
+var main: Node
+var opt := {"mode": "versus", "bots": "4", "seconds": "30", "shots": "", "every": "1.0", "arena": "", "skill": "0.6",
+	"wave": "0", "screen": "hud", "weapon": "", "seed": "1", "show": ""}
+var _t := 0.0
+var _round := 1
+var _seen_hits := 0
+var _quiet := 0.0
+var _round_len := 0.0
+var _lengths: Array[float] = []
+var _next_shot := 0.0
+var _shot_no := 0
+var _worst := 0.0
+var stats := {"deaths": 0, "falls": 0, "hits": 0, "rounds": 0, "verdicts": {}}
+
+
+func _ready() -> void:
+	main = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.contains("="):
+			var kv := a.trim_prefix("--").split("=")
+			opt[kv[0]] = kv[1]
+	if opt.has("flow"):
+		set_physics_process(false)
+		set_process(false)
+		add_child(load("res://scripts/flowtest.gd").new())
+		return
+	seed(int(opt.seed))
+	var roster: Array = main._bots(int(opt.bots))
+	for r: Dictionary in roster:
+		r.skill = float(opt.skill)
+	if opt.arena != "":
+		for id: String in Arena.ARENAS.keys():
+			if id != opt.arena:
+				_hide_arena(id)
+	main.start_fight(opt.mode, roster, 99)
+	if opt.wave != "0":
+		main.fight.wave = int(opt.wave) - 1
+		main.fight._spawn_wait = 99.0
+	main.ui.open(opt.screen)
+	if opt.screen == "lobby":
+		main.ui._open_lobby(opt.mode if opt.mode != "demo" else "versus")
+		main.ui._join(HumanBrain.MOUSE)
+	if opt.show != "":
+		_stage_show()
+	if opt.shots != "":
+		DirAccess.make_dir_recursive_absolute(opt.shots)
+
+
+var _only := ""
+
+
+## Presses a fixed script of buttons, to film one move against a dummy.
+class Puppet:
+	var script_of := []
+	var t := 0.0
+
+	func think(f: Fighter, c: Ctl, dt: float) -> void:
+		if not f.match_node.live:
+			return
+		t += dt
+		for s: Array in script_of:
+			if t >= s[0] and t < s[1]:
+				for k: String in s[2]:
+					c.set(k, s[2][k])
+			if absf(t - s[0]) < dt * 0.6 and s.size() > 3:
+				c.set(s[3], true)
+
+
+const SHOWS := {
+	"combo": [[0.3, 0.31, {}, "punch"], [0.5, 0.51, {}, "punch"], [0.72, 0.73, {}, "punch"]],
+	"roundhouse": [[0.3, 0.31, {}, "kick"]],
+	"headkick": [[0.3, 0.32, {"move": Vector2(0, 1)}, "kick"]],
+	"sweep": [[0.3, 0.32, {"move": Vector2(0, -1)}, "kick"]],
+	"teep": [[0.0, 0.5, {"move": Vector2(1, 0)}], [0.4, 0.41, {"move": Vector2(1, 0)}, "kick"]],
+	"dropkick": [[0.0, 0.8, {"move": Vector2(1, 0), "jump_held": true}], [0.1, 0.11, {}, "jump"], [0.32, 0.33, {}, "kick"]],
+	"superman": [[0.0, 0.8, {"move": Vector2(1, 0), "jump_held": true}], [0.1, 0.11, {}, "jump"], [0.3, 0.31, {}, "punch"]],
+	"stomp": [[0.0, 0.45, {"move": Vector2(0.62, 0), "jump_held": true}], [0.1, 0.11, {}, "jump"], [0.45, 0.47, {"move": Vector2(0, -1)}, "kick"]],
+	"throw": [[0.3, 0.31, {}, "grab"], [0.7, 0.71, {}, "punch"], [1.0, 1.01, {}, "punch"], [1.3, 1.32, {"move": Vector2(1, 0.3)}, "kick"]],
+	"suplex": [[0.3, 0.31, {}, "grab"], [0.8, 0.82, {"move": Vector2(-1, 0.2)}, "kick"]],
+	"swing": [[0.4, 0.41, {}, "punch"]],
+	"shoot": [[0.3, 2.0, {"punch_held": true}, "punch"], [1.0, 1.01, {}, "punch"], [1.6, 1.61, {}, "punch"]],
+	"flip": [[0.0, 1.0, {"move": Vector2(-1, 0), "jump_held": true}], [0.1, 0.11, {}, "jump"], [0.5, 0.51, {}, "jump"]],
+	"roll": [[0.2, 0.7, {"block": true}], [0.4, 0.6, {"block": true, "move": Vector2(-1, 0)}]],
+	"run": [[0.0, 3.0, {"move": Vector2(-1, 0)}]],
+	"dead": [],
+}
+
+
+func _stage_show() -> void:
+	var fight: Fight = main.fight
+	fight._clear_fighters()
+	fight._build_arena("dojo")
+	fight._bag = ["dojo"]
+	for b in get_tree().get_nodes_in_group("props"):
+		b.queue_free()
+	fight._spawn_players()
+	fight.live = true
+	_only = ""
+	var far: float = {"teep": 4.2, "dropkick": 5.0, "superman": 4.2, "stomp": 2.4, "shoot": 5.0}.get(opt.show, 1.15)
+	for i in 2:
+		var f := fight.players[i]
+		f.mover.global_position = Vector3(-far * 0.5 if i == 0 else far * 0.5, 0.02, 0)
+		f.face = 1.0 if i == 0 else -1.0
+		var p := Puppet.new()
+		if i == 0:
+			p.script_of = SHOWS[opt.show]
+		f.brain = p
+		f._snap_to_pose()
+
+
+func _hide_arena(_id: String) -> void:
+	_only = opt.arena
+
+
+func _physics_process(dt: float) -> void:
+	_t += dt
+	var fight: Fight = main.fight
+	if _only != "":
+		fight._bag = [_only]
+		if fight.arena.id != _only and _t < 0.1:
+			fight._clear_fighters()
+			fight._build_arena(_only)
+			fight._spawn_players()
+	if opt.show != "":
+		fight._drop_wait = 9.0
+	for f in fight.fighters:
+		if not f.died.is_connected(_on_died):
+			f.died.connect(_on_died)
+			f.hurt.connect(func(_v: Fighter, _a: float) -> void: stats.hits += 1)
+		if opt.weapon != "" and f.weapon == "" and f.alive() and not f.is_down() and f.team == 0:
+			f.equip(opt.weapon)
+		for i in range(1, 10):
+			var a := f.limbs[i]
+			if not a.global_position.is_finite():
+				push_error("NaN limb")
+				get_tree().quit(1)
+				return
+			var stretch := a.global_position.distance_to(f.limbs[Fighter.PARENTS[i]].global_position) / f.size
+			if stretch > _worst:
+				_worst = stretch
+				if stretch > 1.2:
+					print("STRETCH %.2f limb %d state %d t %.2f" % [stretch, i, f.state, _t])
+	if fight.round_no != _round:
+		_round = fight.round_no
+		_lengths.append(snappedf(_round_len, 0.1))
+	_round_len = fight.round_time
+	if fmod(_t, 5.0) < dt:
+		print("t=%.0f %s round=%d wave=%d alive=%d stats=%s stretch=%.2f fps=%d phys=%.2fms nodes=%d" % [_t, fight.arena.id, fight.round_no, fight.wave,
+			fight.fighters.filter(func(f: Fighter) -> bool: return f.alive()).size(), stats, _worst, Engine.get_frames_per_second(),
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+	if stats.hits != _seen_hits or not fight.live:
+		_seen_hits = stats.hits
+		_quiet = 0.0
+	_quiet += dt
+	if (opt.has("trace") or (_quiet > 12.0 and _quiet < 14.0)) and fmod(_t, 0.25) < dt:
+		for f in fight.fighters:
+			if f.alive():
+				print("    %.2f %s st=%d (%.1f, %.1f) v=(%.1f, %.1f) hp=%d floor=%s move=%s %s" % [_t, f.title, f.state, f.center().x, f.center().y - 0.95,
+					f.velocity().x, f.velocity().y, f.hp, f.on_floor, f.ctl.move, f.weapon])
+	if _t > float(opt.seconds):
+		print("DONE ", stats, " rounds ", _lengths, " wave ", main.fight.wave, " score ", main.fight.score)
+		get_tree().quit()
+
+
+func _process(_dt: float) -> void:
+	if opt.shots != "" and _t >= _next_shot:
+		_next_shot += float(opt.every)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s/%03d.jpg" % [opt.shots, _shot_no], 0.9)
+		_shot_no += 1
+
+
+func _on_died(f: Fighter, killer: Fighter) -> void:
+	stats.deaths += 1
+	if f.center().y < -8.0:
+		stats.falls += 1
+	if opt.has("verbose"):
+		print("  %.1f %s killed by %s" % [_t, f.title, killer.title if killer else "nobody"])

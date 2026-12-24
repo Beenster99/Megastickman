@@ -1,0 +1,113 @@
+extends Node3D
+## Top level: owns the current fight, the menus and saved settings.
+
+const SAVE := "user://settings.cfg"
+
+var fight: Fight
+var ui: Ui
+var settings := {"music": 8, "sfx": 9, "fullscreen": true, "best_wave": 0, "best_score": 0}
+var last_setup := {}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	randomize()
+	_load()
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	ui = Ui.new()
+	ui.main = self
+	layer.add_child(ui)
+	# Developer tools: automated play and screenshots, run with "-- --autotest".
+	var args := OS.get_cmdline_user_args()
+	if args.has("--autotest"):
+		add_child(load("res://scripts/autotest.gd").new())
+	else:
+		show_menu()
+
+
+func version() -> String:
+	return ProjectSettings.get_setting("application/config/version")
+
+
+func show_menu() -> void:
+	start_fight("demo", _bots(4))
+	ui.open("title")
+
+
+func _bots(n: int) -> Array:
+	var names := Fight.BOT_NAMES.duplicate()
+	names.shuffle()
+	var out := []
+	for i in n:
+		out.append({"device": null, "name": names[i], "skill": 0.65})
+	return out
+
+
+func start_fight(mode: String, roster: Array, target_wins := 5) -> void:
+	get_tree().paused = false
+	if fight:
+		remove_child(fight)
+		fight.free()
+	fight = Fight.new()
+	fight.process_mode = Node.PROCESS_MODE_PAUSABLE
+	fight.mode = mode
+	fight.roster = roster
+	fight.target_wins = target_wins
+	fight.finished.connect(_on_finished)
+	if mode != "demo":
+		last_setup = {"mode": mode, "roster": roster, "wins": target_wins}
+	add_child(fight)
+	ui.fight = fight
+
+
+func rematch() -> void:
+	start_fight(last_setup.mode, last_setup.roster, last_setup.wins)
+	ui.open("hud")
+
+
+func _on_finished(result: Dictionary) -> void:
+	if result.mode == "coop":
+		result.record = result.wave > settings.best_wave
+		settings.best_wave = maxi(settings.best_wave, result.wave)
+		settings.best_score = maxi(settings.best_score, result.score)
+		save()
+	ui.result = result
+	ui.open("results")
+
+
+func set_paused(on: bool) -> void:
+	get_tree().paused = on
+	ui.open("pause" if on else "hud")
+
+
+func _load() -> void:
+	var c := ConfigFile.new()
+	if c.load(SAVE) == OK:
+		for k: String in settings:
+			settings[k] = c.get_value("game", k, settings[k])
+	apply()
+
+
+func save() -> void:
+	var c := ConfigFile.new()
+	for k: String in settings:
+		c.set_value("game", k, settings[k])
+	c.save(SAVE)
+
+
+func apply() -> void:
+	for pair: Array in [["Music", settings.music, -5.0], ["Sfx", settings.sfx, -2.0]]:
+		var bus := AudioServer.get_bus_index(pair[0])
+		AudioServer.set_bus_mute(bus, pair[1] == 0)
+		AudioServer.set_bus_volume_db(bus, linear_to_db(pow(pair[1] / 10.0, 1.6)) + pair[2] if pair[1] > 0 else -80.0)
+	if DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--autotest"):
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != want:
+			DisplayServer.window_set_mode(want)
+
+
+func toggle_fullscreen() -> void:
+	settings.fullscreen = not settings.fullscreen
+	apply()
+	save()
