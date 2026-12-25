@@ -22,6 +22,7 @@ var stats := {"deaths": 0, "falls": 0, "hits": 0, "rounds": 0, "verdicts": {}}
 
 func _ready() -> void:
 	main = get_parent()
+	process_priority = 100
 	for a in OS.get_cmdline_user_args():
 		if a.contains("="):
 			var kv := a.trim_prefix("--").split("=")
@@ -93,6 +94,10 @@ const SHOWS := {
 	"roll": [[0.2, 0.7, {"block": true}], [0.4, 0.6, {"block": true, "move": Vector2(-1, 0)}]],
 	"run": [[0.0, 3.0, {"move": Vector2(-1, 0)}]],
 	"dead": [],
+	"clamber": [[0.0, 0.3, {}], [0.1, 0.11, {}, "jump"], [0.1, 2.0, {"jump_held": true, "move": Vector2(1, 0)}]],
+	"underside": [[0.1, 0.11, {}, "jump"], [0.1, 0.5, {"jump_held": true}], [0.3, 2.0, {"move": Vector2(0, 1)}]],
+	"rope": [[0.1, 0.11, {"move": Vector2(1, 0)}, "jump"], [0.0, 0.9, {"jump_held": true, "move": Vector2(1, 0)}], [0.9, 1.5, {"move": Vector2(-1, 0)}], [1.5, 2.3, {"move": Vector2(1, 0)}], [2.3, 3.1, {"move": Vector2(-1, 0)}],
+		[3.1, 4.0, {"move": Vector2(1, 0)}], [3.75, 3.76, {"move": Vector2(1, 0)}, "jump"]],
 }
 
 
@@ -111,8 +116,9 @@ func _gallery() -> void:
 func _stage_show() -> void:
 	var fight: Fight = main.fight
 	fight._clear_fighters()
-	fight.build_arena("dojo")
-	fight._bag = ["dojo"]
+	var where: String = opt.arena if opt.arena != "" else "dojo"
+	fight.build_arena(where)
+	fight._bag = [where]
 	for b in get_tree().get_nodes_in_group("props"):
 		b.queue_free()
 	fight.spawn_players()
@@ -127,6 +133,10 @@ func _stage_show() -> void:
 		if i == 0:
 			p.script_of = SHOWS[opt.show]
 		f.brain = p
+		if i == 0 and opt.has("at"):
+			var at: PackedStringArray = opt.at.split(",")
+			f.mover.global_position = Vector3(float(at[0]), float(at[1]), 0)
+			f.face = 1.0
 		f._snap_to_pose()
 
 
@@ -185,6 +195,9 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(_dt: float) -> void:
+	if opt.has("follow") and not main.fight.players.is_empty():
+		var c: Vector3 = main.fight.players[0].center()
+		main.fight.camera.position = Vector3(c.x, c.y, 40)
 	if opt.shots != "" and _t >= _next_shot:
 		_next_shot += float(opt.every)
 		await RenderingServer.frame_post_draw
