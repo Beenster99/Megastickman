@@ -496,22 +496,22 @@ func spawn_enemy(kind: String, level: int, at := Vector3.INF, how := "") -> Figh
 
 ## Ways into this arena right now: {at, how}. Bad guys climb over the edges,
 ## slide down the ropes or drop out of the sky.
-func way_in(how: String) -> Dictionary:
+func way_in(how: String, size := 1.0) -> Dictionary:
 	var ways: Array[Dictionary] = []
 	if how == "ledge":
 		for s in arena.surfaces:
 			if s.thin or s.type in ["bounce", "bridge", "swing", "move", "orbit"] or s.opt.has("by") or arena.top_of(s) > 4.0:
 				continue
 			for side: float in [-1.0, 1.0]:
-				var x: float = arena.center_x(s) + side * (s.w * 0.5 + 0.3)
-				var at := Vector3(x, arena.top_of(s) - 1.75, 0)
+				var x: float = arena.center_x(s) + side * (s.w * 0.5 + 0.3 * size)
+				var at := Vector3(x, arena.top_of(s) - 1.6 * size, 0)
 				if side * x < 6.0 or absf(x) > b_edge() - 0.5 or at.y < arena.lava_y + 0.8 or not arena.surface_at(at + Vector3(side * 0.3, 0.5, 0), 6.0).is_empty():
 					continue
 				ways.append({"at": at, "how": how})
 	elif how == "rope":
 		for r in arena.ropes:
 			if r.riders.is_empty() and absf(r.a) < 0.4 and r.length > 5.0:
-				ways.append({"at": arena.rope_point(r, 1.6) - Vector3(0, Fighter.REACH_UP * 0.86, 0), "how": how})
+				ways.append({"at": arena.rope_point(r, 1.6) - Vector3(0, Fighter.REACH_UP * 0.86 * size, 0), "how": how})
 	if ways.is_empty():
 		return {"at": arena.spawn_points(9).pick_random() + Vector3(randf_range(-0.8, 0.8), 6.5, 0), "how": ""}
 	return ways.pick_random()

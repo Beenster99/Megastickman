@@ -18,6 +18,7 @@ var _next_shot := 0.0
 var _shot_no := 0
 var _worst := 0.0
 var _wave := 0
+var _story := {}
 var _wave_at := 0.0
 var stats := {"deaths": 0, "falls": 0, "hits": 0, "rounds": 0, "verdicts": {}}
 
@@ -172,6 +173,15 @@ func _physics_process(dt: float) -> void:
 		fight.rules._to_spawn.clear()
 		if fight.standing(false) < int(opt.foes):
 			fight.spawn_enemy(["thug", "ninja", "gunner", "bruiser"].pick_random(), 5)
+	if opt.has("verbose"):
+		# The last places each fighter stood, and what it was doing.
+		for f in fight.fighters:
+			var now := "%s(%.0f,%.0f)" % [["free", "attack", "stun", "ragdoll", "hold", "held", "dodge", "dead", "hang", "clamber", "swing"][f.state] + ("" if f.on_floor else "^"), f.center().x, f.center().y]
+			var past: Array = _story.get_or_add(f, [])
+			if past.is_empty() or past[-1].get_slice("(", 0) != now.get_slice("(", 0):
+				past.append(now)
+				if past.size() > 9:
+					past.pop_front()
 	if fight.wave != _wave:
 		print("WAVE %d after %.1f s" % [fight.wave, _t - _wave_at])
 		_wave = fight.wave
@@ -211,4 +221,4 @@ func _on_died(f: Fighter, killer: Fighter) -> void:
 	if f.center().y < -8.0:
 		stats.falls += 1
 	if opt.has("verbose"):
-		print("  %.1f %s killed by %s" % [_t, f.title, killer.title if killer else "nobody"])
+		print("  %.1f %s killed by %s at (%.0f, %.0f) %s" % [_t, f.title, killer.title if killer else "nobody", f.center().x, f.center().y, _story.get(f, "")])

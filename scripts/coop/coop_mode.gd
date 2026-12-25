@@ -182,10 +182,11 @@ func tick_waves(dt: float) -> void:
 
 
 func enter(kind: String, level: int, how: String) -> Fighter:
-	if Fight.ENEMIES[kind].get("size", 1.0) > 1.3:
+	var size: float = Fight.ENEMIES[kind].get("size", 1.0)
+	if size > 1.3:
 		# Too heavy for ropes and ledges.
 		how = ""
-	var way := fight.way_in(how)
+	var way := fight.way_in(how, size)
 	return fight.spawn_enemy(kind, level, way.at, way.how)
 
 
