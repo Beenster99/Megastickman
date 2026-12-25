@@ -58,6 +58,9 @@ func _ready() -> void:
 		_gallery()
 	if opt.show != "":
 		_stage_show()
+	if opt.has("empty"):
+		# Nobody about, to look at the place itself.
+		main.ui.visible = false
 	if opt.has("fov"):
 		main.fight.camera.fov = float(opt.fov)
 	if opt.shots != "":
@@ -171,6 +174,12 @@ func _physics_process(dt: float) -> void:
 				if stretch > 1.2:
 					print("STRETCH %.2f limb %d state %d t %.2f" % [stretch, i, f.state, _t])
 	_watch_level(fight.arena)
+	if opt.has("empty"):
+		fight._drop_wait = 9.0
+		for f in fight.fighters:
+			f.visible = false
+			f.invincible = 1.0
+			f.brain = null
 	if opt.has("flip") and absf(_t - float(opt.flip)) < dt * 0.6:
 		# Throw every switch, to see the other half of the level.
 		for called: String in fight.arena.groups:

@@ -40,6 +40,8 @@ var _back: Node3D
 var _drift: Array[Dictionary] = []
 var _spin: Array[Dictionary] = []
 var _blink: Array[Dictionary] = []
+## Pairs of lamps, red and green, that show which way a switch is thrown.
+var _signals: Array[Dictionary] = []
 var _air: Node3D
 var _time := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -54,6 +56,7 @@ func _ready() -> void:
 	add_child(_back)
 	_sky()
 	call("_far_" + arena.def.theme)
+	_mist()
 	_fill_air()
 
 
@@ -150,14 +153,64 @@ func dress(body: Node3D, w: float, h: float, type: String, opt: Dictionary) -> S
 			_slab(body, Vector3(0.09, h * 0.9, depth + 0.06), Vector3(lerpf(-w, w, float(i) / n) * 0.5, 0, -0.4), Toon.make(frame))
 		_slab(body, Vector3(w, 0.1, 0.1), Vector3(0, -h * 0.4, 0.92), Toon.make(frame))
 		return mat
-	_slab(body, Vector3(w, h, depth), Vector3(0, 0, -0.4), mat)
+	# The ground goes on down out of sight, though only the top part can be touched.
+	var deeper := 10.0 if h > 3.0 and body.position.y < 0.0 and arena.def.theme != "space" else 0.0
+	if deeper > 0.0:
+		mat.set_shader_parameter("size", Vector2(w, h + deeper))
+	_slab(body, Vector3(w, h + deeper, depth), Vector3(0, -deeper * 0.5, -0.4), mat)
+	if opt.has("by") or opt.has("flip"):
+		var called: String = opt.get("by", opt.get("flip", ""))
+		for x: float in ([-w * 0.5 + 0.3, w * 0.5 - 0.3] if h < 0.6 else [0.0]):
+			signal_lamp(body, Vector3(x, 0.0 if h < 0.6 else h * 0.5 - 0.95, 0.95), called)
+	if opt.get("tucked", false):
+		_set_back.call_deferred(body)
 	if h >= 0.6:
 		if type != "belt" and kind != 6:
 			_slab(body, Vector3(w + 0.16, 0.2, depth + 0.16), Vector3(0, h * 0.5 - 0.1, -0.4), Toon.make(top.darkened(0.08)))
 		_skirt(body, w, h, type)
+		if type in ["solid", "ice", "belt"] and w > 5.0:
+			_furnish(body, w, h)
 	else:
 		_under(body, w, h, type, opt)
 	return mat
+
+
+func _furnish(body: Node3D, w: float, h: float) -> void:
+	var top := body.position.y + h * 0.5
+	var taken := []
+	var busy: Array = arena.def.get("switches", []) + arena.def.get("panes", []) + arena.def.get("crates", [])
+	for key: String in ["van", "vault"]:
+		if arena.def.has(key):
+			for dx: float in [-2.0, -0.7, 0.7, 2.0]:
+				busy.append([arena.def[key].x + dx, arena.def[key].y])
+	for p: Dictionary in arena.def.get("presses", []):
+		busy.append([p.x, p.y])
+	for at: Array in busy:
+		if absf(at[1] - top) < 0.3:
+			taken.append(at[0] - body.position.x)
+	if arena.def.theme == "sunset":
+		# The roof has its machinery already.
+		taken.append_array([-w * 0.32, w * 0.2, -w * 0.08, w * 0.42])
+	Props.furnish(body, arena.def.theme, w, h * 0.5, taken, _rng, 0 if body.position.x <= 0.0 else 2)
+
+
+## Keeps the front of a platform behind the face of whatever it slides out of.
+func _set_back(body: Node3D) -> void:
+	for c in body.get_children():
+		if c is MeshInstance3D:
+			c.position.z -= 0.12
+
+
+## A lamp that is red until the switches of a group are thrown, then green.
+func signal_lamp(root: Node3D, at: Vector3, called: String) -> void:
+	var case := _slab(root, Vector3(0.3, 0.3, 0.1), at, Toon.make(Color(0.12, 0.12, 0.16)), false)
+	var pair := {"group": called}
+	for on: bool in [false, true]:
+		var m := Weapons.ball(case, 0.1, Color(0.3, 1, 0.45) if on else Color(1, 0.26, 0.2), Vector3(0, 0, 0.05), Vector3(1, 1, 0.5), 0.9)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.visible = not on
+		pair[on] = m
+	_signals.append(pair)
 
 
 ## Things that belong to a big block of ground.
@@ -185,6 +238,17 @@ func _skirt(body: Node3D, w: float, h: float, type: String) -> void:
 		"night":
 			_slab(body, Vector3(w, 0.16, 0.1), Vector3(0, y - 0.62, 0.95), Toon.make(Color(0.82, 0.62, 0.3)))
 		"space", "canyon", "lava":
+			if arena.def.theme == "space":
+				# The ragged underside of a rock that hangs in the void.
+				for p: Array in [[-0.27, 0.46, 1.5], [0.24, 0.52, 1.1], [0.02, 0.6, 2.3]]:
+					var m := MeshInstance3D.new()
+					var rock := PrismMesh.new()
+					rock.size = Vector3(w * p[1], p[2], 2.3)
+					m.mesh = rock
+					m.material_override = _material(look.block, look.base.darkened(0.3), look.dark.darkened(0.3), look.top, w * p[1], p[2], 0.0)
+					m.rotation.z = PI
+					m.position = Vector3(w * p[0], -y - p[2] * 0.5 + 0.02, -0.45)
+					body.add_child(m)
 			for i in int(w / 2.6):
 				var r := _rng.randf_range(0.25, 0.6)
 				var x := _rng.randf_range(-w * 0.5 + 0.6, w * 0.5 - 0.6)
@@ -469,32 +533,40 @@ func pendulum(d: Dictionary) -> Node3D:
 				ring.rotation_degrees = Vector3(90, 0, 0)
 		"bell":
 			_bar(n, Vector3.ZERO, Vector3(0, -d.length + 0.6, 0), 0.1, Color(0.5, 0.36, 0.2))
-			var gold := Color(0.75, 0.56, 0.22)
-			var c := CylinderMesh.new()
-			c.top_radius = d.r * 0.55
-			c.bottom_radius = d.r * 0.95
-			c.height = d.r * 1.6
-			c.material = Toon.make(gold)
-			var m := MeshInstance3D.new()
-			m.mesh = c
-			end.add_child(m)
-			Weapons.ball(end, d.r * 0.56, gold, Vector3(0, d.r * 0.78, 0), Vector3(1, 0.7, 1))
-			for y: float in [-0.62, 0.0, 0.5]:
-				var ring := CylinderMesh.new()
-				ring.top_radius = d.r * (0.82 - y * 0.25)
-				ring.bottom_radius = ring.top_radius
-				ring.height = 0.08
-				ring.material = Toon.make(gold.darkened(0.3))
-				var q := MeshInstance3D.new()
-				q.mesh = ring
-				q.position.y = y * d.r
-				end.add_child(q)
+			var bronze := Color(0.62, 0.45, 0.2)
+			# From the lip up: a flared mouth, straight sides and a round crown.
+			_turned(end, [[0.0, -0.95], [0.86, -0.95], [1.0, -0.9], [0.86, -0.62], [0.76, -0.3], [0.7, 0.25], [0.62, 0.6], [0.42, 0.86], [0.0, 0.95]], d.r, bronze)
+			_turned(end, [[0.0, -0.5], [0.85, -0.52], [0.84, -0.42], [0.0, -0.4]], d.r, bronze.darkened(0.35))
+			_turned(end, [[0.0, 0.3], [0.73, 0.28], [0.71, 0.38], [0.0, 0.4]], d.r, bronze.darkened(0.35))
+			Weapons.ball(end, d.r * 0.2, bronze.darkened(0.5), Vector3(0, -d.r * 1.0, 0))
+			Weapons.ball(end, d.r * 0.16, bronze.darkened(0.2), Vector3(0, d.r * 1.02, 0))
 		_:
 			for i in int(d.length / 0.5):
 				_slab(n, Vector3(0.22 if i % 2 else 0.1, 0.52, 0.1 if i % 2 else 0.22), Vector3(0, -i * 0.5, 0), Toon.make(steel), false)
 			Weapons.ball(end, d.r, Color(0.23, 0.23, 0.28), Vector3.ZERO)
 			Weapons.ball(end, d.r * 0.3, Color(0.5, 0.52, 0.58), Vector3(-0.35, 0.4, 0.75) * d.r)
 	return n
+
+
+## A shape turned on a lathe, from [radius, height] pairs listed upward.
+func _turned(root: Node3D, line: Array, scale_by: float, color: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides := 24
+	for i in line.size() - 1:
+		for k in sides:
+			var ring := []
+			for q: Array in [[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]]:
+				var a: float = TAU * q[1] / sides
+				ring.append(Vector3(cos(a) * line[q[0]][0], line[q[0]][1], sin(a) * line[q[0]][0]) * scale_by)
+			for n: int in [0, 1, 2, 0, 2, 3]:
+				st.set_smooth_group(0)
+				st.add_vertex(ring[n])
+	st.generate_normals()
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	m.material_override = Toon.make(color)
+	root.add_child(m)
 
 
 func press(d: Dictionary) -> Node3D:
@@ -510,6 +582,8 @@ func press(d: Dictionary) -> Node3D:
 	for x: float in [-w * 0.5 - 0.15, w * 0.5 + 0.15]:
 		_slab(self, Vector3(0.2, d.height + 1.4, 0.3), Vector3(d.x + x, d.y + (d.height + 1.4) * 0.5, -1.75), Toon.make(Color(0.24, 0.29, 0.32)), false)
 	_slab(self, Vector3(w + 0.9, 0.7, 0.6), Vector3(d.x, d.y + d.height + 1.5, -1.75), Toon.make(Color(0.28, 0.34, 0.37)), false)
+	if d.has("off"):
+		signal_lamp(self, Vector3(d.x, d.y + d.height + 1.5, -1.4), d.off)
 	return n
 
 
@@ -585,6 +659,10 @@ func draw_rope(a: Arena, r: Dictionary) -> void:
 
 ## Posts and cables down to whatever is below, once everything is in place.
 func finish() -> void:
+	if not arena.def.has("tall"):
+		var frame := Props.frame(arena.def.theme, look.dark, _rng)
+		frame.position = Vector3(0, 1.1, 5.0)
+		add_child(frame)
 	var post: Color = look.dark.lerp(theme.bottom, 0.16)
 	if arena.def.theme in ["sunset", "day", "factory", "forest", "canyon", "night"]:
 		for s in arena._all:
@@ -656,6 +734,16 @@ func _sky() -> void:
 	sky.position = Vector3(0, 2, -75)
 	sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_back.add_child(sky)
+
+
+## Air between the fight and the world behind it: a little everywhere, and thick
+## at the bottom where the scenery ends.
+func _mist() -> void:
+	var s := Sketch.new()
+	var c: Color = (theme.bottom as Color).lerp(theme.top, 0.25)
+	s.rect(-60, -5, 120, 50, Color(c, 0.1), Color(c, 0.2))
+	s.rect(-60, -40, 120, 35, Color(c, 0.2), Color(c, 0.9))
+	_put(s, -12)
 
 
 ## The further away, the closer to the colour of the sky.
@@ -775,9 +863,9 @@ func _far_day() -> void:
 	s.disc(Vector2(-26, 24), 4.0, Color(1, 1, 0.92))
 	_put(s, -72)
 	_clouds(10, -66, 4, 28, 10.0, Color(1, 1, 1, 0.75))
-	_skyline(-56, 60, 0, 15, 6.5, _haze(Color(0.45, 0.6, 0.78), 0.55), Color(0.92, 0.98, 1), 0.5)
+	_skyline(-56, 60, 0, 15, 6.5, _haze(Color(0.66, 0.72, 0.84), 0.45), Color(1, 0.99, 0.94), 0.5)
 	# Half-built floors behind, with the cranes that are building them.
-	var frame := _haze(Color(0.5, 0.45, 0.47), 0.42)
+	var frame := _haze(Color(0.62, 0.56, 0.54), 0.42)
 	var f := Sketch.new()
 	for b: Array in [[-34, 15.0, 11.0], [-12, 9.0, 13.0], [15, 13.0, 12.0], [34, 7.0, 10.0]]:
 		var x: float = b[0]
@@ -833,23 +921,33 @@ func _far_canyon() -> void:
 	_clouds(7, -68, 12, 28, 9.0, Color(1, 0.86, 0.8, 0.55))
 	for layer: Array in [[-58, 0.62, 62.0, 13.0], [-42, 0.4, 50.0, 9.0], [-26, 0.16, 36.0, 1.0]]:
 		var m := Sketch.new()
-		var rock := _haze(Color(0.62, 0.27, 0.22), layer[1])
+		var rock := _haze(Color(0.5, 0.28, 0.42), layer[1] * 0.85)
 		var span: float = layer[2]
 		var x := -span
 		while x < span:
 			var w := _rng.randf_range(8, 17)
 			var h: float = layer[3] + _rng.randf_range(-8, 4)
 			# A mesa: a flat top, steep walls and a skirt of rubble.
-			var a := Vector2(x + w * 0.12, h)
-			m.poly([Vector2(x, -30), Vector2(x + w * 0.04, h * 0.5 - 6), a, Vector2(x + w * 0.88, h), Vector2(x + w * 0.97, h * 0.5 - 6), Vector2(x + w, -30)], rock.lightened(0.1), rock.darkened(0.2))
+			var foot := h * 0.5 - 6.0
+			var wall := func(y: float, right: bool) -> float:
+				var out := clampf((h - y) / (h - foot), 0.0, 1.0)
+				return x + w * (lerpf(0.88, 0.97, out) if right else lerpf(0.12, 0.04, out))
+			m.poly([Vector2(x + w * 0.12, h), Vector2(x + w * 0.88, h), Vector2(x + w * 0.97, foot), Vector2(x + w + 2.0, -30), Vector2(x - 2.0, -30), Vector2(x + w * 0.04, foot)], rock.lightened(0.1), rock.darkened(0.2))
+			var y := h - 0.9
 			for k in 5:
-				var y := h - 1.2 - k * _rng.randf_range(1.6, 2.4)
-				m.rect(x + w * 0.115, y, w * 0.768, 0.4, rock.darkened(0.09 if k % 2 else -0.09))
-			for k in 4:
-				var cx := x + w * _rng.randf_range(0.15, 0.8)
-				m.line(Vector2(cx, h - 0.4), Vector2(cx + _rng.randf_range(-0.4, 0.4), h - _rng.randf_range(4, 10)), 0.35, rock.darkened(0.17), 0.05)
+				# Layers of stone, from wall to wall.
+				var thick := _rng.randf_range(0.35, 1.0)
+				if y - thick < foot:
+					break
+				var tone := rock.darkened(0.08) if k % 2 else rock.lightened(0.16)
+				m.poly([Vector2(wall.call(y, false), y), Vector2(wall.call(y, true), y), Vector2(wall.call(y - thick, true), y - thick), Vector2(wall.call(y - thick, false), y - thick)], tone)
+				y -= thick + _rng.randf_range(0.8, 1.8)
+			# The side in the shade, with a ragged edge.
+			var edge := x + w * _rng.randf_range(0.62, 0.72)
+			m.poly([Vector2(wall.call(foot, true), foot), Vector2(edge - w * 0.04, foot), Vector2(edge + w * 0.05, lerpf(foot, h, 0.35)), Vector2(edge - w * 0.02, lerpf(foot, h, 0.7)), Vector2(edge + w * 0.03, h), Vector2(x + w * 0.88, h)], Color(rock.darkened(0.3), 0.55))
 			x += w * _rng.randf_range(0.9, 1.5)
 			m._z += 0.02
+		m.rect(-66, -34, 132, 34.0 + layer[3] * 0.5 - 11.0, _haze(Color(0.5, 0.28, 0.42), layer[1] * 0.85).darkened(0.12))
 		_put(m, layer[0])
 	_birds(7, Color(0.4, 0.2, 0.25))
 
@@ -882,8 +980,19 @@ func _far_lava() -> void:
 			# Falls of lava between the crags.
 			var x := _rng.randf_range(-layer[2], layer[2]) * 0.9
 			var y: float = layer[3] + _rng.randf_range(-3, 1)
-			r.rect(x, -30, _rng.randf_range(0.5, 1.3), y + 30, glow.lerp(Color(1, 0.8, 0.35), 0.3), glow)
-			r.disc(Vector2(x + 0.5, y - 3), 4.0, Color(1, 0.4, 0.1, 0.22), Color(1, 0.4, 0.1, 0.0))
+			var w := _rng.randf_range(0.5, 0.9)
+			var bed := _haze(Color(0.12, 0.05, 0.08), layer[1])
+			r.poly([Vector2(x - 2.6, -30), Vector2(x - 1.5, y), Vector2(x - w, y + 1.6), Vector2(x + w, y + 1.3), Vector2(x + 1.7, y - 0.6), Vector2(x + 2.8, -30)], bed.lightened(0.06), bed)
+			var left := []
+			for k in 9:
+				var fy := y + 1.1 - k * 3.4
+				left.append([x + sin(k * 1.3 + x) * 0.22, fy, w * (0.55 + k * 0.07)])
+			for k in 8:
+				var a: Array = left[k]
+				var b: Array = left[k + 1]
+				r.poly([Vector2(a[0] - a[2], a[1]), Vector2(a[0] + a[2], a[1]), Vector2(b[0] + b[2], b[1]), Vector2(b[0] - b[2], b[1])], glow.darkened(0.12))
+				r.poly([Vector2(a[0] - a[2] * 0.4, a[1]), Vector2(a[0] + a[2] * 0.4, a[1]), Vector2(b[0] + b[2] * 0.35, b[1]), Vector2(b[0] - b[2] * 0.35, b[1])], Color(1, 0.72, 0.3))
+			r.disc(Vector2(x, y - 3), 4.0, Color(1, 0.4, 0.1, 0.2), Color(1, 0.4, 0.1, 0.0))
 		_put(r, layer[0])
 	# Teeth hanging from the roof of the cave.
 	var t := Sketch.new()
@@ -917,10 +1026,10 @@ func _far_ice() -> void:
 	var snow := Color(0.97, 0.99, 1)
 	for layer: Array in [[-60, 0.6, 64.0, -2.0, 22.0, 17.0], [-46, 0.35, 54.0, -7.0, 17.0, 13.0]]:
 		var r := Sketch.new()
-		_ridge(r, -layer[2], layer[2], layer[3], layer[4], layer[5], _haze(Color(0.36, 0.52, 0.76), layer[1]), _haze(Color(0.6, 0.78, 0.94), layer[1]), -32.0, _haze(snow, layer[1] * 0.3))
+		_ridge(r, -layer[2], layer[2], layer[3], layer[4], layer[5], _haze(Color(0.5, 0.44, 0.64), layer[1]), _haze(Color(0.8, 0.7, 0.8), layer[1]), -32.0, _haze(snow, layer[1] * 0.3))
 		_put(r, layer[0])
 	var hill := Sketch.new()
-	hill.poly([Vector2(-50, -30), Vector2(-50, -4), Vector2(-26, -1.5), Vector2(-4, -7), Vector2(16, -3), Vector2(34, 0.5), Vector2(50, -3), Vector2(50, -30)], _haze(Color(0.9, 0.96, 1), 0.12), _haze(Color(0.6, 0.78, 0.93), 0.12))
+	hill.poly([Vector2(-50, -30), Vector2(-50, -4), Vector2(-26, -1.5), Vector2(-4, -7), Vector2(16, -3), Vector2(34, 0.5), Vector2(50, -3), Vector2(50, -30)], _haze(Color(0.98, 0.94, 0.97), 0.12), _haze(Color(0.8, 0.74, 0.86), 0.12))
 	hill.up()
 	for i in 26:
 		var x := _rng.randf_range(-44, 44)
@@ -989,7 +1098,7 @@ func _far_forest() -> void:
 	for i in 8:
 		w.line(Vector2.ZERO, Vector2.from_angle(TAU * i / 8.0) * 5.0, 0.3, wood.darkened(0.35))
 	w.disc(Vector2.ZERO, 0.8, wood.darkened(0.45))
-	_spin.append({"node": _put(w, -22.5, Vector2(10.5, -5)), "rate": -0.5})
+	_spin.append({"node": _put(w, -22.5, Vector2(10.0, -1.5)), "rate": -0.5})
 	# Slanting light.
 	var l := Sketch.new()
 	for i in 5:
@@ -1344,5 +1453,9 @@ func animate(dt: float) -> void:
 			n.scale.y = 0.55 + sin(_time * 7.0 + d.flap)
 	for s in _spin:
 		s.node.rotation.z += s.rate * dt
+	for p in _signals:
+		var on: bool = arena.groups.has(p.group) and arena.groups[p.group].on
+		p[true].visible = on
+		p[false].visible = not on
 	for b in _blink:
 		b.node.visible = fmod(_time * 0.7 + b.off, 1.0) < 0.55
