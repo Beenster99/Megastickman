@@ -360,10 +360,8 @@ func line_up_players() -> void:
 		if f.is_down():
 			_carry_to(f, spots[i] + Vector3(0, 2, 0))
 		else:
-			f._release()
-			f.mover.global_position = spots[i]
-			f.mover.velocity = Vector3.ZERO
-			f._snap_to_pose()
+			# Whatever they were hanging from stayed behind.
+			f.respawn(spots[i])
 		f._oneway_ignored.clear()
 
 

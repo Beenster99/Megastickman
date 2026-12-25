@@ -48,7 +48,9 @@ func _shift(f: Fighter, dv: Vector3) -> void:
 	if f.is_down() or f.state == Fighter.HELD:
 		for l in f.limbs:
 			l.linear_velocity += dv
-	else:
+	elif f.state == Fighter.SWING:
+		f.on_rope.v += Vector2(dv.x, dv.y).dot(Vector2(cos(f.on_rope.a), sin(f.on_rope.a))) / f.grip
+	elif not f.state in [Fighter.HANG, Fighter.CLAMBER]:
 		f.mover.velocity += dv
 		if dv.y > 0.0 and f.mover.velocity.y > 2.0:
 			f.on_floor = false
@@ -65,8 +67,13 @@ func _pull(a: Fighter, b: Fighter, dt: float) -> void:
 	var tug := (gap - SLACK) * 34.0
 	var apart := (b.velocity() - a.velocity()).dot(Vector2(dir.x, dir.y))
 	tug = minf(150.0, tug + maxf(0.0, apart) * 5.0) * dt
-	var ka := 0.35 if a.on_floor and a.alive() else 1.0
-	var kb := 0.35 if b.on_floor and b.alive() else 1.0
+	var firm := lerpf(0.35, 1.0, clampf((gap - SLACK) / 4.0, 0.0, 1.0))
+	var ka := firm if a.on_floor and a.alive() else 1.0
+	var kb := firm if b.on_floor and b.alive() else 1.0
+	for f: Fighter in [a, b]:
+		# Nobody can hold on to a ledge or a rope with that much pulling at them.
+		if gap > SLACK * 1.9 and f.state in [Fighter.HANG, Fighter.CLAMBER, Fighter.SWING]:
+			f._leave_rope(Vector2.ZERO)
 	_shift(a, dir * tug * ka)
 	_shift(b, -dir * tug * kb)
 

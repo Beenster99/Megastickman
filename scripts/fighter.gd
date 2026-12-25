@@ -1054,6 +1054,8 @@ func _smack_prop(b: RigidBody3D) -> void:
 func _connect(f: Fighter, at: Vector3, limb: int) -> void:
 	if _hit_set.has(f) or f.team == team or f == _hold:
 		return
+	if _move.get("weapon", false) and weapon == "":
+		return  # taken away in mid-swing, as loot is at the van
 	# Bodies can only be hit from in front, but forgive the very close.
 	if (f.center().x - center().x) * face < -0.35 * size and not _move.has("dive"):
 		return
@@ -1255,7 +1257,12 @@ func respawn(at: Vector3) -> void:
 	for b in limbs:
 		b.collision_mask = 0
 	_muscle.fill(1.0)
+	for body: Variant in _oneway_ignored:
+		# Or they would fall through every platform they had been under.
+		if is_instance_valid(body):
+			mover.remove_collision_exception_with(body)
 	_oneway_ignored.clear()
+	_let_go = 0.0
 	invincible = 1.2
 	_set_state(FREE)
 	_snap_to_pose()

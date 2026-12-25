@@ -40,6 +40,11 @@ func _ready() -> void:
 		set_process(false)
 		add_child(load("res://scripts/leveltest.gd").new())
 		return
+	if opt.has("cooptest"):
+		set_physics_process(false)
+		set_process(false)
+		add_child(load("res://scripts/cooptest.gd").new())
+		return
 	seed(int(opt.seed))
 	var roster: Array = main._bots(int(opt.bots))
 	for r: Dictionary in roster:
@@ -172,6 +177,8 @@ func _physics_process(dt: float) -> void:
 		if not f.died.is_connected(_on_died):
 			f.died.connect(_on_died)
 			f.hurt.connect(func(_v: Fighter, _a: float) -> void: stats.hits += 1)
+		if opt.has("hardy") and f.team == 0 and f.alive():
+			f.hp = f.max_hp  # to see the later stages of a co-op mode
 		if opt.weapon != "" and f.weapon == "" and f.alive() and not f.is_down() and f.team == 0:
 			f.equip(opt.weapon)
 		for i in range(1, 10):

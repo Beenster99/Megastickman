@@ -10,6 +10,7 @@ var read_to := 0
 var clock := 0.0
 var trail := []        # what this computer showed, frame by frame: [clock, {fighter: [x, y]}]
 var tracing := false
+var parts_too := false
 var fuzzing := false
 var fuzz_wait := 0.0
 var down := {}
@@ -97,7 +98,7 @@ func _fuzz(dt: float) -> void:
 	var side: Key = [KEY_A, KEY_D].pick_random()
 	_key(KEY_A, side == KEY_A)
 	_key(KEY_D, side == KEY_D)
-	for k: Key in [KEY_SPACE, KEY_J, KEY_K, KEY_L, KEY_H, KEY_S]:
+	for k: Key in [KEY_SPACE, KEY_J, KEY_K, KEY_L, KEY_E, KEY_W, KEY_S]:
 		_key(k, randf() < 0.25)
 
 
@@ -110,8 +111,37 @@ func _trace() -> void:
 		if not f.limbs.is_empty():
 			var p := f.limbs[0].global_position
 			at[f.net_id] = [snappedf(p.x, 0.001), snappedf(p.y, 0.001)]
+	if parts_too:
+		_trace_parts(fight.arena, at)
 	var now: float = fight.replica._clock if fight.remote else Net._snap_tick / 120.0
 	trail.append([snappedf(now, 0.0001), fight.epoch, at, Time.get_ticks_msec()])
+
+
+## Everything in the arena that moves: platforms, ropes, crates, saws and swinging weights.
+func _trace_parts(arena: Arena, at: Dictionary) -> void:
+	var spots := {}
+	for i in arena._movers.size():
+		spots["platform %d" % i] = arena._movers[i].body.position
+	for i in arena.ropes.size():
+		spots["rope %d" % i] = arena.rope_point(arena.ropes[i], arena.ropes[i].length)
+	for i in arena.loose.size():
+		spots["crate %d" % i] = arena.loose[i].position
+	for i in arena._saws.size():
+		spots["saw %d" % i] = arena._saws[i].node.position
+	for i in arena._balls.size():
+		spots["ball %d" % i] = arena._balls[i].node.get_node("End").global_position
+	for i in arena._presses.size():
+		spots["press %d" % i] = arena._presses[i].node.position
+	spots["lava"] = Vector3(0, maxf(arena.lava_y, -1000.0), 0)
+	for key: String in spots:
+		at[key] = [snappedf(spots[key].x, 0.001), snappedf(spots[key].y, 0.001)]
+
+
+func _player(called: String) -> Fighter:
+	for f: Fighter in main.fight.players:
+		if f.title == called:
+			return f
+	return null
 
 
 func my_fighter() -> Fighter:
@@ -139,6 +169,7 @@ func obey(order: Dictionary) -> void:
 					_key(k, false)
 		"trace":
 			tracing = order.on
+			parts_too = order.get("parts", false)
 			if order.on:
 				trail = []
 			else:
@@ -154,12 +185,51 @@ func obey(order: Dictionary) -> void:
 		"mailbox": Net.introducer.base_url = order.url
 		"arm":  # host: something for everyone, all over the place
 			for i in int(order.count):
-				main.fight.drop_item(Replica.KINDS[i % 16], Vector3(randf_range(-10, 10), 8, 0), Vector2.ZERO)
+				main.fight.drop_item(Replica.KINDS[i % Replica.KINDS.size()], Vector3(randf_range(-10, 10), 8, 0), Vector2.ZERO)
 		"kill":
 			for f: Fighter in main.fight.fighters.duplicate():
 				if f.team != 0 if order.get("foes", false) else f.index != 0:
 					f.die()
 		"arena": main.fight.build_arena(order.id)
+		"visit":  # host: takes everyone along to an arena, and nobody can be knocked out
+			main.fight.build_arena(order.id)
+			main.fight.line_up_players()
+			for f: Fighter in main.fight.players:
+				f.max_hp = 1000000.0
+				f.hp = f.max_hp
+		"wreck":  # host: throws one switch of every group and breaks everything that can break
+			var arena: Arena = main.fight.arena
+			var thrown := {}
+			for w in arena.switches:
+				if not thrown.has(w.group):
+					thrown[w.group] = arena.hit_switch(w.at + Vector3(0, 0.75, 0), 0.3)
+			for part in arena.parts:
+				arena.hurt_part(part, part.max * order.much, part.body.global_position)
+			for b in arena.loose:
+				if b.has_meta("hp") and order.much >= 1.0:
+					arena.hurt_box(b, 1000.0, null)
+		"put":  # host: sets a player down somewhere, or at a rope, a ledge or a switch
+			var f := _player(order.who)
+			var arena: Arena = main.fight.arena
+			var at := Vector3.ZERO
+			match order.at:
+				"rope": at = arena.rope_point(arena.ropes[0], arena.ropes[0].length * 0.7) - Vector3(0, Fighter.REACH_UP * 0.86, 0)
+				"switch": at = arena.switches[0].at + Vector3(0, 0.1, 0)
+				"ledge":
+					var s: Dictionary = arena.thin.filter(func(o: Dictionary) -> bool: return o.type == "thin")[order.get("no", 0)]
+					at = Vector3(arena.center_x(s), arena.top_of(s) - 1.7, 0)
+			f.respawn(at)
+		"crowd":  # host: a big wave, with bullets in the air
+			for i in int(order.count):
+				var f: Fighter = main.fight.spawn_enemy(["thug", "ninja", "gunner", "bruiser"][i % 4], 1)
+				f.max_hp = 1000000.0
+				f.hp = f.max_hp
+				if i % 3 == 0:
+					f.equip("uzi", 255)
+			for f: Fighter in main.fight.players:
+				f.max_hp = 1000000.0
+				f.hp = f.max_hp
+		"give": _player(order.who).equip(order.id, order.get("rounds", -1))
 		"stop": OS.delay_msec(order.ms)
 		"picture": get_viewport().get_texture().get_image().save_jpg(order.path, 0.85)
 		"report": say(report(order.id))
@@ -172,10 +242,13 @@ func report(id: int) -> Dictionary:
 	var fight: Fight = main.fight
 	if is_instance_valid(fight) and fight.arena:
 		out.fight = {"mode": fight.mode, "coop": fight.coop, "remote": fight.remote, "arena": fight.arena.id, "epoch": fight.epoch, "wins": fight.wins, "wave": fight.wave,
-			"score": fight.score, "live": fight.live, "left": fight.hud_left, "track": Sound.track, "roped": fight.roped, "loose": fight.arena.loose.size(),
+			"score": fight.score, "live": fight.live, "left": fight.hud_left, "track": Sound.track, "roped": fight.roped, "loose": fight.arena.loose.size(), "bytes": Net._replica.pack(fight, 0, 0.0).size() if not fight.remote else 0,
 			"players": fight.players.map(_about), "foes": fight.fighters.filter(func(f: Fighter) -> bool: return f.team != 0 and not fight.players.has(f)).size(),
 			"things": fight.get_children().filter(func(n: Node) -> bool: return n is Pickup or n is Shot or n is Peel or n is BlackHole).size(),
-			"bosses": fight.bosses.size(), "guest": fight.guest != null}
+			"bosses": fight.bosses.size(), "guest": fight.guest != null,
+			"broken": fight.arena.parts.map(func(p: Dictionary) -> bool: return p.gone > 0.0),
+			"hurt": fight.arena.parts.map(func(p: Dictionary) -> bool: return p.hp < p.max * 0.8),
+			"switches": fight.arena.groups.values().map(func(g: Dictionary) -> bool: return g.on)}
 		if fight.remote:
 			out.fight["cushion"] = fight.replica._cushion
 			out.fight["silence"] = fight.replica.silence()
@@ -183,5 +256,5 @@ func report(id: int) -> Dictionary:
 
 
 func _about(f: Fighter) -> Dictionary:
-	return {"title": f.title, "hp": f.hp, "state": f.state, "weapon": f.weapon, "x": f.center().x, "y": f.center().y, "net_id": f.net_id,
+	return {"title": f.title, "hp": f.hp, "state": f.state, "weapon": f.weapon, "ammo": f.ammo, "x": f.center().x, "y": f.center().y, "net_id": f.net_id,
 		"brain": f.brain.get_script().get_global_name() if f.brain else "", "color": f.color.to_html()}
