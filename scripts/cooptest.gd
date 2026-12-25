@@ -86,6 +86,15 @@ func _leave_rope_behind() -> void:
 	await _wait(1.0)
 	_check("both stand in the next arena", a.state == Fighter.FREE and b.state == Fighter.FREE and a.on_floor and b.on_floor, [a.state, b.state, a.on_floor, b.on_floor])
 
+	# The freeze this is about shows up more surely in the online test new_arena.
+	for id: String in ["factory", "moon", "rooftop", "cranes", "factory", "moon", "ice", "bridge", "factory", "moon"]:
+		fight.build_arena(id)
+		await _wait(0.6)
+		for f in fight.players:
+			f.respawn(Vector3(randf_range(-8, 8), 1.0, 0))
+		await _wait(0.4)
+	_check("coming back in after a new arena", true)
+
 
 func _chicken_climbs() -> void:
 	await _start("chicken", "dojo")
