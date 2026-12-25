@@ -60,6 +60,9 @@ void fragment() {
 }"
 
 const ARENAS := Levels.ARENAS
+## The handmade arena of each theme, whose background sounds the others borrow.
+const HOMES := {"sunset": "rooftop", "lava": "lava", "ice": "ice", "forest": "sawmill", "candy": "castle", "canyon": "bridge",
+	"night": "dojo", "day": "cranes", "factory": "factory", "space": "moon"}
 
 var id := "rooftop"
 var def: Dictionary
@@ -110,12 +113,14 @@ static func create(arena_id: String, show_only := false) -> Arena:
 
 
 ## Looks up an arena. Some ids are recipes, such as "tower:0:1234" (stage and
-## seed) or "heist:dojo:1" (base arena and side), so a friend's computer can
+## seed), "heist:dojo:1" (base arena and side), "level:37" or "wild:1234" (seed), so a friend's computer can
 ## build exactly the same one from the id alone.
 static func define(arena_id: String) -> Dictionary:
 	var part := arena_id.split(":")
 	match part[0]:
 		"tower": return Levels.tower(int(part[1]), int(part[2]))
+		"level": return Generator.numbered(int(part[1]))
+		"wild": return Generator.wild(int(part[1]))
 		"heist":
 			var d: Dictionary = ARENAS[part[1]].duplicate()
 			var side := 1.0 if part[2] == "1" else -1.0

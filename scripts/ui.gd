@@ -155,6 +155,7 @@ func _build_items() -> void:
 				_items = [["start", "START"], ["game", "GAME  < %s >" % game], ["bots", "BOTS  < %d >" % _bot_count()], ["level", "BOT SKILL  < %s >" % _skill_name()]]
 				if _mode == "versus":
 					_items.append(["wins", "FIRST TO  < %d >" % _wins])
+				_level_items()
 				_items.append(["copy", "COPY THE CODE"])
 				if Net.get_host_link().long_code != "" and Net.get_host_link().status != "open":
 					_items.append(["copy_long", "COPY LONG CODE"])
@@ -167,9 +168,22 @@ func _build_items() -> void:
 				_items.append(["wins", "FIRST TO  < %d >" % _wins])
 			else:
 				_items.insert(1, ["coop_mode", "MODE  < %s >" % CoopMode.MODES[_coop].name.to_upper()])
+			_level_items()
 			_items.append(["menu", "BACK"])
 		_: _items = []
 	_cursor = mini(_cursor, maxi(0, _items.size() - 1))
+
+
+const LEVELS := {"numbered": "1 TO 100", "wild": "ENDLESS RANDOM", "classic": "THE TEN ARENAS", "mix": "MIX OF ALL"}
+
+
+## Lava Climb and Stick Heist bring their own places.
+func _level_items() -> void:
+	if _mode == "coop" and _coop in ["climb", "heist"]:
+		return
+	_items.append(["levels", "LEVELS  < %s >" % LEVELS[main.settings.levels]])
+	if main.settings.levels == "numbered":
+		_items.append(["next_level", "START AT LEVEL  < %d >" % main.settings.next_level])
 
 
 var _skill := 1
@@ -225,7 +239,7 @@ func _input(e: InputEvent) -> void:
 		for i in _rects.size():
 			if _rects[i].has_point(e.position):
 				var id: String = _items[i][0]
-				if id in ["music", "sfx", "bots", "level", "wins", "fullscreen", "coop_mode", "game"]:
+				if id in ["music", "sfx", "bots", "level", "wins", "fullscreen", "coop_mode", "game", "levels", "next_level"]:
 					_adjust(1 if e.position.x > _rects[i].get_center().x else -1)
 				else:
 					_choose(i)
@@ -339,6 +353,10 @@ func _adjust(d: int) -> void:
 			var all := CoopMode.MODES.keys()
 			_coop = all[wrapi(all.find(_coop) + d, 0, all.size())]
 		"level": _skill = clampi(_skill + d, 0, 2)
+		"levels":
+			var ways := LEVELS.keys()
+			main.settings.levels = ways[wrapi(ways.find(main.settings.levels) + d, 0, ways.size())]
+		"next_level": main.settings.next_level = wrapi(main.settings.next_level + d, 1, Generator.COUNT + 1)
 		"bots":
 			if d > 0:
 				_add_bot()
@@ -486,7 +504,9 @@ func _draw() -> void:
 	match screen:
 		"title": _draw_title()
 		"lobby": _draw_lobby()
-		"pause": _draw_simple("PAUSED")
+		"pause":
+			_draw_simple("PAUSED")
+			_write(Vector2(size.x * 0.5, 330), fight.level_title() if is_instance_valid(fight) else "", 40, PAPER)
 		"options": _draw_simple("OPTIONS")
 		"results": _draw_results()
 		"controls": _draw_controls()
@@ -545,6 +565,12 @@ func _menu(x: float, y: float, px := 64, gap := 88.0, align := HORIZONTAL_ALIGNM
 		_write(at, s, p, PAPER if on else Color(0.95, 0.92, 1, 0.92), _big, align)
 
 
+## Closes up when there are too many rows for the space down to the bottom.
+func _tight_menu(y: float, px: int, gap: float) -> void:
+	var g := minf(gap, (1046.0 - y) / maxf(1.0, _items.size() - 1))
+	_menu(size.x * 0.5, y, mini(px, int(g * 0.76)), g)
+
+
 func _draw_title() -> void:
 	draw_rect(Rect2(0, 0, size.x * 0.46, size.y), Color(0.06, 0.04, 0.12, 0.62))
 	draw_colored_polygon([Vector2(size.x * 0.46, 0), Vector2(size.x * 0.54, 0), Vector2(size.x * 0.46, size.y)], Color(0.06, 0.04, 0.12, 0.62))
@@ -587,7 +613,7 @@ func _draw_lobby() -> void:
 		_draw_online_lobby()
 		return
 	_write(Vector2(size.x * 0.5, 608), "Join:  gamepad X or A   /   E for WASD + mouse   /   comma or numpad 1 for arrow keys", 29, PAPER)
-	_menu(size.x * 0.5, 708, 54, 76)
+	_tight_menu(700, 54, 76)
 
 
 func _slot_note(s: Dictionary) -> String:
@@ -605,7 +631,7 @@ func _draw_online_lobby() -> void:
 		_menu(size.x * 0.5, 700, 50, 76)
 		return
 	_write(Vector2(size.x * 0.5, 618), "Room code:  " + Net.get_join_code(), 46, GOLD, _big)
-	_menu(size.x * 0.5, 688, 38, 51)
+	_tight_menu(688, 38, 51)
 	var link := Net.get_host_link()
 	if not link.text.is_empty():
 		_wrapped(Vector2(330, 700), link.text, 22, Color(1, 1, 1, 0.8), 500.0)
