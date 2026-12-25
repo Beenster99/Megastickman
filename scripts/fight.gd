@@ -328,7 +328,7 @@ func _check_round() -> void:
 	for o in fighters:
 		if o.alive():
 			left.append(o)
-	if left.size() <= 1:
+	if left.size() <= 1 and not fighters.is_empty():
 		live = false
 		Fx.slow(0.5, 0.35)
 		# Give the survivor a moment: a double K.O. is still possible.
