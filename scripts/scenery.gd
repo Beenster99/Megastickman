@@ -131,6 +131,7 @@ func dress(body: Node3D, w: float, h: float, type: String, opt: Dictionary) -> S
 		"wood": kind = 3; base = Color(0.6, 0.42, 0.25); dark = Color(0.24, 0.15, 0.1); top = Color(0.74, 0.55, 0.33)
 		"metal": kind = 2; base = Color(0.42, 0.48, 0.52); dark = Color(0.14, 0.17, 0.2); top = Color(0.7, 0.72, 0.74)
 		"stone": kind = 11 if look.block != 4 else 4
+		"candy": kind = 13; base = Color(0.74, 0.45, 0.22); dark = Color(0.45, 0.24, 0.12); top = Color(1, 0.95, 0.9); cap = 0.13
 	if type == "belt":
 		kind = 9
 		base = Color(0.3, 0.33, 0.37)
@@ -240,7 +241,8 @@ func _under(body: Node3D, w: float, h: float, type: String, opt: Dictionary) -> 
 	if type == "swing" or opt.has("chains"):
 		var length: float = opt.get("length", 26.0)
 		for x: float in [-w * 0.42, w * 0.42]:
-			_bar(body, Vector3(x, 0, -0.9), Vector3(x, length, -0.9), 0.09, Color(0.32, 0.32, 0.38))
+			# Behind everything, so they never run through a platform higher up.
+			_bar(body, Vector3(x, 0, -1.78), Vector3(x, length, -1.78), 0.09, Color(0.32, 0.32, 0.38))
 	if type == "belt":
 		for x: float in [-half, half]:
 			var c := Weapons.tube(body, h * 0.62, 2.7, Color(0.75, 0.55, 0.15), Vector3(x, 0, -0.4))

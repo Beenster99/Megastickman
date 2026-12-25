@@ -18,6 +18,9 @@ var _next_shot := 0.0
 var _shot_no := 0
 var _worst := 0.0
 var stats := {"deaths": 0, "falls": 0, "hits": 0, "rounds": 0, "verdicts": {}}
+## How often the level itself did something, by name.
+var used := {}
+var _seen := {}
 
 
 func _ready() -> void:
@@ -30,6 +33,11 @@ func _ready() -> void:
 		set_physics_process(false)
 		set_process(false)
 		add_child(load("res://scripts/flowtest.gd").new())
+		return
+	if opt.has("levels"):
+		set_physics_process(false)
+		set_process(false)
+		add_child(load("res://scripts/leveltest.gd").new())
 		return
 	seed(int(opt.seed))
 	var roster: Array = main._bots(int(opt.bots))
@@ -162,6 +170,14 @@ func _physics_process(dt: float) -> void:
 				_worst = stretch
 				if stretch > 1.2:
 					print("STRETCH %.2f limb %d state %d t %.2f" % [stretch, i, f.state, _t])
+	_watch_level(fight.arena)
+	if opt.has("flip") and absf(_t - float(opt.flip)) < dt * 0.6:
+		# Throw every switch, to see the other half of the level.
+		for called: String in fight.arena.groups:
+			for w in fight.arena.switches:
+				if w.group == called:
+					fight.arena.hit_switch(w.at + Vector3(0, 0.8, 0), 0.3)
+					break
 	if fight.round_no != _round:
 		_round = fight.round_no
 		_lengths.append(snappedf(_round_len, 0.1))
@@ -180,8 +196,36 @@ func _physics_process(dt: float) -> void:
 				print("    %.2f %s st=%d (%.1f, %.1f) v=(%.1f, %.1f) hp=%d floor=%s move=%s %s" % [_t, f.title, f.state, f.center().x, f.center().y - 0.95,
 					f.velocity().x, f.velocity().y, f.hp, f.on_floor, f.ctl.move, f.weapon])
 	if _t > float(opt.seconds):
+		print("LEVEL ", fight.arena.id, " ", used)
 		print("DONE ", stats, " rounds ", _lengths, " coop ", opt.coop, " ", main.fight.hud_left, " over ", main.fight.over, " wave ", main.fight.wave, " score ", main.fight.score)
 		get_tree().quit()
+
+
+func _count(what: String) -> void:
+	used[what] = used.get(what, 0) + 1
+
+
+## Counts breaks, switch throws and rope rides, whoever caused them.
+func _watch_level(arena: Arena) -> void:
+	if not is_instance_valid(arena):
+		return
+	var now := {"arena": arena}
+	for i in arena.parts.size():
+		var part: Dictionary = arena.parts[i]
+		now["%s %s" % ["wall" if part.wall else "floor", i]] = part.gone > 0.0
+	for called: String in arena.groups:
+		now["switch " + called] = arena.groups[called].on
+	for i in arena.ropes.size():
+		now["rope %d" % i] = not arena.ropes[i].riders.is_empty()
+	for f: Fighter in main.fight.fighters:
+		now[f] = {Fighter.HANG: "hang", Fighter.CLAMBER: "clamber"}.get(f.state, "")
+	if _seen.get("arena") == arena:
+		for key: Variant in now:
+			if now[key] is bool and now[key] and not _seen.get(key, false):
+				_count(key.get_slice(" ", 0))
+			elif now[key] is String and now[key] != "" and _seen.get(key, "") != now[key]:
+				_count(now[key])
+	_seen = now
 
 
 func _process(_dt: float) -> void:

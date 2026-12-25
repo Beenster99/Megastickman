@@ -74,6 +74,7 @@ var _planks: Array[RigidBody3D] = []
 var _burned := {}
 var _parked := {}
 var _rise := 0.0
+var _sliding := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -500,6 +501,7 @@ func _press_height(d: Dictionary) -> float:
 
 
 func _tick_groups(dt: float) -> void:
+	_sliding = false
 	for called: String in groups:
 		var g: Dictionary = groups[called]
 		if g.on and g.hold > 0.0:
@@ -507,7 +509,9 @@ func _tick_groups(dt: float) -> void:
 			if g.left <= 0.0:
 				g.on = false
 				Sound.play("machine", -6.0)
-		g.k = move_toward(g.k, 1.0 if g.on else 0.0, dt / 1.3)
+		var k: float = move_toward(g.k, 1.0 if g.on else 0.0, dt / 1.3)
+		_sliding = _sliding or k != g.k
+		g.k = k
 
 
 ## Throws the switch nearest to a blow, if there is one.
@@ -529,12 +533,20 @@ func hit_switch(at: Vector3, reach: float) -> bool:
 	return false
 
 
+## Whether a platform is still inside whatever it slides out of.
+func _is_away(s: Dictionary) -> bool:
+	return s.opt.get("tucked", false) and groups[s.opt.by].k < 0.04
+
+
 ## Which surfaces can be stood on at this moment.
 func _refresh() -> void:
 	surfaces.clear()
 	thin.clear()
 	for s in _all:
-		if s.has("part") and s.part.gone > 0.0 or s.opt.has("by") and top_of(s) < def.bounds[2] + 2.0:
+		if s.opt.get("tucked", false):
+			var here: bool = not _is_away(s) and not (s.has("part") and s.part.gone > 0.0)
+			s.body.collision_layer = Layers.WORLD if here else 0
+		if s.has("part") and s.part.gone > 0.0 or _is_away(s) or s.opt.has("by") and top_of(s) < def.bounds[2] + 2.0:
 			continue
 		surfaces.append(s)
 		if s.thin:
@@ -792,10 +804,8 @@ func _physics_process(dt: float) -> void:
 	_animate(dt)
 	if was != gravity:
 		PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, 26.0 * gravity)
-	for g: Dictionary in groups.values():
-		if g.k > 0.0 and g.k < 1.0:
-			_refresh()
-			break
+	if _sliding:
+		_refresh()
 	_tick_parts(dt)
 	_tick_boxes(dt)
 	_tick_ropes(dt)
