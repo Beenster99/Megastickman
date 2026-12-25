@@ -42,6 +42,7 @@ var _spin: Array[Dictionary] = []
 var _blink: Array[Dictionary] = []
 ## Pairs of lamps, red and green, that show which way a switch is thrown.
 var _signals: Array[Dictionary] = []
+var _backed: Array[Node3D] = []
 var _air: Node3D
 var _time := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -163,7 +164,7 @@ func dress(body: Node3D, w: float, h: float, type: String, opt: Dictionary) -> S
 		for x: float in ([-w * 0.5 + 0.3, w * 0.5 - 0.3] if h < 0.6 else [0.0]):
 			signal_lamp(body, Vector3(x, 0.0 if h < 0.6 else h * 0.5 - 0.95, 0.95), called)
 	if opt.get("tucked", false):
-		_set_back.call_deferred(body)
+		_backed.append(body)
 	if h >= 0.6:
 		if type != "belt" and kind != 6:
 			_slab(body, Vector3(w + 0.16, 0.2, depth + 0.16), Vector3(0, h * 0.5 - 0.1, -0.4), Toon.make(top.darkened(0.08)))
@@ -714,6 +715,98 @@ func finish() -> void:
 			_spin.append({"node": w, "rate": TAU / m.opt.period})
 			for x: float in [-2.6, 2.6]:
 				_bar(self, Vector3(m.at.x + x, -1.2, -2.6), Vector3(m.at.x, m.at.y, -2.6), 0.26, Color(0.86, 0.5, 0.75))
+
+
+	_merge_all()
+	for body in _backed:
+		_set_back(body)
+
+
+# ---- fewer things to draw --------------------------------------------------
+
+static var _merged: StandardMaterial3D
+
+
+## Melts the small still parts of each platform and crate into one mesh, because
+## every separate part costs the graphics card a call of its own.
+func _merge_all() -> void:
+	var keep := {}
+	for b in _blink:
+		keep[b.node] = true
+	for p in _signals:
+		keep[p[true]] = true
+		keep[p[false]] = true
+	for s in arena._all:
+		_merge(s.body, s.body.find_children("*", "MeshInstance3D", true, false), keep)
+	for part in arena.parts:
+		if part.wall:
+			_merge(part.body, part.body.find_children("*", "MeshInstance3D", true, false), keep)
+	for b in arena.loose:
+		_merge(b, b.find_children("*", "MeshInstance3D", true, false), keep)
+	_merge(self, get_children(), keep)
+
+
+func _merge(root: Node3D, among: Array, keep: Dictionary) -> void:
+	if not _merged:
+		_merged = Toon.make(Color.WHITE).duplicate()
+		_merged.vertex_color_use_as_albedo = true
+		_merged.vertex_color_is_srgb = true
+	var heaps := {}
+	for m: Node in among:
+		if not m is MeshInstance3D or keep.has(m) or not m.mesh or m.mesh.get_surface_count() != 1:
+			continue
+		var mat: Material = m.material_override if m.material_override else m.mesh.surface_get_material(0)
+		if not mat is StandardMaterial3D or mat.emission_enabled or mat.vertex_color_use_as_albedo or mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		if not heaps.has(m.cast_shadow):
+			heaps[m.cast_shadow] = []
+		heaps[m.cast_shadow].append([m, mat.albedo_color])
+	for shadow: int in heaps:
+		if heaps[shadow].size() < 2:
+			continue
+		var verts := PackedVector3Array()
+		var norms := PackedVector3Array()
+		var cols := PackedColorArray()
+		var index := PackedInt32Array()
+		for pair: Array in heaps[shadow]:
+			var m: MeshInstance3D = pair[0]
+			var at := m.transform
+			var up := m.get_parent()
+			while up != root:
+				at = (up as Node3D).transform * at
+				up = up.get_parent()
+			var from := m.mesh.surface_get_arrays(0)
+			var first := verts.size()
+			verts.append_array(at * (from[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+			norms.append_array(Transform3D(at.basis.inverse().transposed(), Vector3.ZERO) * (from[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			var tint := PackedColorArray()
+			tint.resize(verts.size() - first)
+			tint.fill(pair[1])
+			cols.append_array(tint)
+			if from[Mesh.ARRAY_INDEX]:
+				for i: int in from[Mesh.ARRAY_INDEX]:
+					index.append(first + i)
+			else:
+				for i in verts.size() - first:
+					index.append(first + i)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = norms
+		arrays[Mesh.ARRAY_COLOR] = cols
+		arrays[Mesh.ARRAY_INDEX] = index
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, _merged)
+		var whole := MeshInstance3D.new()
+		whole.mesh = mesh
+		whole.cast_shadow = shadow
+		for pair: Array in heaps[shadow]:
+			if pair[0].get_child_count() == 0:
+				pair[0].free()
+			else:
+				pair[0].mesh = null
+		root.add_child(whole)
 
 
 # ---- the world behind ------------------------------------------------------
