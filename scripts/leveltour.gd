@@ -49,7 +49,7 @@ class Tourist:
 			c.move.y = 1.0
 			return
 		if f.state == Fighter.SWING:
-			_swing(f, c, at)
+			_swing(f, c, at, dt)
 			return
 		_travel(f, c, fight, at, dt)
 		_stay_safe(f, c, fight)
