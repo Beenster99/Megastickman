@@ -8,7 +8,7 @@ the sky. Made with Godot 4.7 and Jolt physics.
 - **Co-op:** six modes against the computer: Survival, Golden Chicken, Lava Climb,
   Chained Together, Stick Heist and Boss Rush.
 - **Online:** up to four computers with a ten-letter room code, in versus and co-op.
-- 10 arenas, each four or five storeys high, with ropes, switches, and parts that move and break, 17 weapons, 6 original club and trance tracks.
+- 100 numbered levels, endless random ones and 10 handmade arenas, each four or five storeys high, with ropes, switches, and parts that move and break, 17 weapons, 6 original club and trance tracks.
 
 Controls are in [tools/player_readme.txt](tools/player_readme.txt) and in the game.
 
@@ -35,6 +35,8 @@ Windows export templates.
 | `scripts/levels.gd` | What every arena is made of, as data, with all options explained |
 | `scripts/arena.gd` | Builds an arena and runs its moving parts, breakables, switches, ropes and hazards |
 | `scripts/scenery.gd`, `sketch.gd`, `surface.gdshader` | How an arena looks: materials, props and painted backgrounds |
+| `scripts/generator.gd`, `level_check.gd` | Invents levels from a seed, and throws out the ones nobody could play |
+| `scripts/level_seeds.gd` | The seeds of the hundred numbered levels, chosen by `tools/pick_levels.py` |
 | `scripts/fight.gd` | Rounds, waves, item drops and the camera |
 | `scripts/coop/` | The rules of each co-op mode |
 | `scripts/ai_brain.gd`, `human_brain.gd` | Bots, and keyboard, mouse and gamepad input |
@@ -55,6 +57,16 @@ Windows export templates.
     godot --headless --path . -- --autotest --flow=1
     # Several copies play online against each other, over bad connections and dropouts
     python3 net/tests/run_online.py
+
+## Levels
+
+Arena ids such as `level:37` and `wild:1234` are recipes: every computer builds the same level from them.
+After a change to the generator, to the level parts or to how fighters move, check the hundred again:
+
+    python3 tools/pick_levels.py --check   # bots try to stand on every platform of every level
+    python3 tools/pick_levels.py           # chooses a new hundred, and replaces those that fail
+
+`--autotest --tour=1-100 --shots=folder` photographs them, and `--tour=wild:1-20` tries random ones.
 
 ## Online play
 
