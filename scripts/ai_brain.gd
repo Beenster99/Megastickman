@@ -44,6 +44,9 @@ var _was_state := -1
 var _rope := {}
 var _rope_wish := 0.0
 var _rope_ban := randf_range(1.0, 6.0)
+## A switch this bot is on its way to throw, and when it next feels like it.
+var _lever := {}
+var _lever_ban := randf_range(4.0, 25.0)
 var _burst := 0.0
 var _rest := 0.0
 var _seen_at := {}
@@ -78,6 +81,10 @@ func think(f: Fighter, c: Ctl, dt: float) -> void:
 		return
 	_was_state = f.state
 	_decide(f, c, _owed)
+	if fight and fight.arena and f.state == Fighter.FREE and not f.on_floor and _rope.is_empty() and _arrive == "" and f.mover.velocity.y < 5.0 \
+			and not fight.arena.surface_at(f.mover.global_position, 14.0).is_empty():
+		# Hands off the ropes on the way past, unless there is nothing below.
+		c.jump_held = false
 	_owed = 0.0
 	_skipped = 0
 	_last.move = c.move
@@ -106,6 +113,7 @@ func _decide(f: Fighter, c: Ctl, dt: float) -> void:
 		_rescue = {}
 		_path_age = 0.0
 		_rope = {}
+		_lever = {}
 		_seen_at = {}
 	_retarget -= dt
 	_wait -= dt
@@ -180,6 +188,11 @@ func _decide(f: Fighter, c: Ctl, dt: float) -> void:
 		# Empty, and nobody in sight to throw it at.
 		c.grab = _often(0.1)
 
+	if _tempted(f, fight.arena, absf(gap.x), dt):
+		c.move.x = signf(_lever.at.x - me.x) if absf(_lever.at.x - me.x) > 0.5 else 0.0
+		c.grab = c.move.x == 0.0 and _often(0.1)
+		_stay_safe(f, c, fight)
+		return
 	_travel(f, c, fight, goal, dt)
 	var close := 1.25 * f.size
 	if absf(gap.y) < 1.5 * f.size and absf(gap.x) < close + 0.5:
@@ -500,6 +513,28 @@ func _travel(f: Fighter, c: Ctl, fight: Fight, goal: Vector3, dt: float) -> void
 		if f.mover.velocity.y < 0.5 and _air_wait <= 0.0 and (me.y < top + 0.1 or not over and me.y < top + 1.0):
 			c.jump = true
 			_air_wait = 0.5
+
+
+## Whether to go and throw a switch on this floor, for the mischief of it.
+func _tempted(f: Fighter, arena: Arena, foe_away: float, dt: float) -> bool:
+	_lever_ban -= dt
+	if not _lever.is_empty():
+		if _lever.wait <= 0.0 and _lever_ban > 0.0 and f.state == Fighter.FREE and absf(_lever.at.y - f.mover.global_position.y) < 0.8:
+			return true
+		_lever = {}
+		_lever_ban = randf_range(15.0, 40.0)
+		return false
+	if _lever_ban > 0.0 or skill < 0.2 or f.weapon != "" or not f.on_floor or foe_away < 3.0:
+		return false
+	_lever_ban = 1.0
+	for w in arena.switches:
+		var d: Vector3 = w.at - f.mover.global_position
+		if w.wait <= 0.0 and absf(d.y) < 0.6 and absf(d.x) < 8.0 and not arena.surface_at(f.mover.global_position + d * 0.5, 0.6).is_empty():
+			_lever = w
+			# Gives up after this long.
+			_lever_ban = 3.0
+			return true
+	return false
 
 
 ## Works out how fast the next platform is moving.
