@@ -82,6 +82,8 @@ var _match := 0
 var _setup := {}
 var _replica := Replica.new()
 var _snap_tick := 0
+## Game time, which slow motion slows down.
+var _snap_clock := 0.0
 var _hud_sent := PackedByteArray()
 var _hud_wait := 0.0
 var _fx: Array = []
@@ -495,15 +497,16 @@ func free_fx() -> void:
 	_fx_depth -= 1
 
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
 	if not sharing or not is_instance_valid(main.fight) or not main.fight.arena or get_tree().paused:
 		return
 	_snap_tick += 1
+	_snap_clock += dt
 	if _snap_tick % 2:
 		return
 	var fight: Fight = main.fight
 	var peers := _live_peers()
-	var clock := _snap_tick / float(Engine.physics_ticks_per_second)
+	var clock := _snap_clock
 	if not peers.is_empty():
 		var picture := _replica.pack(fight, _match, clock)
 		var sparks := var_to_bytes(_fx) if not _fx.is_empty() else PackedByteArray()

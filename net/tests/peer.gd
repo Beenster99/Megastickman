@@ -113,7 +113,7 @@ func _trace() -> void:
 			at[f.net_id] = [snappedf(p.x, 0.001), snappedf(p.y, 0.001)]
 	if parts_too:
 		_trace_parts(fight.arena, at)
-	var now: float = fight.replica._clock if fight.remote else Net._snap_tick / 120.0
+	var now: float = fight.replica._clock if fight.remote else Net._snap_clock
 	trail.append([snappedf(now, 0.0001), fight.epoch, at, Time.get_ticks_msec()])
 
 
