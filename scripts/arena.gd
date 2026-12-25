@@ -5,13 +5,13 @@ extends Node3D
 
 const THEMES := {
 	"sunset": {"top": Color(0.32, 0.16, 0.42), "bottom": Color(1.0, 0.56, 0.36), "ground": Color(0.36, 0.25, 0.42), "trim": Color(1, 0.72, 0.42), "far": Color(0.72, 0.36, 0.44), "near": Color(0.48, 0.25, 0.42), "shape": "city", "sun": Color(1, 0.86, 0.55)},
-	"canyon": {"top": Color(0.35, 0.3, 0.55), "bottom": Color(1.0, 0.74, 0.5), "ground": Color(0.5, 0.27, 0.2), "trim": Color(0.8, 0.5, 0.32), "far": Color(0.8, 0.45, 0.36), "near": Color(0.55, 0.28, 0.26), "shape": "peaks", "sun": Color(1, 0.86, 0.55)},
-	"lava": {"top": Color(0.12, 0.05, 0.12), "bottom": Color(0.75, 0.2, 0.12), "ground": Color(0.24, 0.16, 0.2), "trim": Color(0.62, 0.36, 0.32), "far": Color(0.45, 0.13, 0.13), "near": Color(0.26, 0.09, 0.13), "shape": "peaks", "sun": Color(1, 0.45, 0.2)},
-	"ice": {"top": Color(0.3, 0.55, 0.85), "bottom": Color(0.85, 0.95, 1), "ground": Color(0.4, 0.66, 0.86), "trim": Color(0.94, 0.99, 1), "far": Color(0.68, 0.84, 0.95), "near": Color(0.52, 0.72, 0.9), "shape": "peaks", "sun": Color(1, 1, 0.95)},
+	"canyon": {"top": Color(0.32, 0.36, 0.6), "bottom": Color(0.94, 0.78, 0.66), "ground": Color(0.5, 0.27, 0.2), "trim": Color(0.8, 0.5, 0.32), "far": Color(0.8, 0.45, 0.36), "near": Color(0.55, 0.28, 0.26), "shape": "peaks", "sun": Color(1, 0.86, 0.55)},
+	"lava": {"top": Color(0.12, 0.05, 0.12), "bottom": Color(0.4, 0.1, 0.17), "ground": Color(0.24, 0.16, 0.2), "trim": Color(0.62, 0.36, 0.32), "far": Color(0.45, 0.13, 0.13), "near": Color(0.26, 0.09, 0.13), "shape": "peaks", "sun": Color(1, 0.45, 0.2)},
+	"ice": {"top": Color(0.5, 0.42, 0.68), "bottom": Color(1, 0.86, 0.82), "ground": Color(0.4, 0.66, 0.86), "trim": Color(0.94, 0.99, 1), "far": Color(0.68, 0.84, 0.95), "near": Color(0.52, 0.72, 0.9), "shape": "peaks", "sun": Color(1, 1, 0.95)},
 	"forest": {"top": Color(0.2, 0.5, 0.52), "bottom": Color(0.88, 0.93, 0.64), "ground": Color(0.4, 0.27, 0.18), "trim": Color(0.52, 0.76, 0.3), "far": Color(0.5, 0.74, 0.56), "near": Color(0.28, 0.54, 0.42), "shape": "trees", "sun": Color(1, 0.98, 0.75)},
-	"candy": {"top": Color(0.48, 0.4, 0.92), "bottom": Color(1, 0.75, 0.88), "ground": Color(0.93, 0.36, 0.55), "trim": Color(1, 0.88, 0.4), "far": Color(0.82, 0.62, 0.95), "near": Color(0.68, 0.48, 0.88), "shape": "towers", "sun": Color(1, 1, 0.9)},
+	"candy": {"top": Color(0.6, 0.38, 0.8), "bottom": Color(1, 0.75, 0.88), "ground": Color(0.93, 0.36, 0.55), "trim": Color(1, 0.88, 0.4), "far": Color(0.82, 0.62, 0.95), "near": Color(0.68, 0.48, 0.88), "shape": "towers", "sun": Color(1, 1, 0.9)},
 	"night": {"top": Color(0.05, 0.06, 0.18), "bottom": Color(0.28, 0.24, 0.5), "ground": Color(0.42, 0.2, 0.2), "trim": Color(0.92, 0.72, 0.42), "far": Color(0.2, 0.18, 0.4), "near": Color(0.12, 0.11, 0.27), "shape": "towers", "sun": Color(0.95, 0.95, 1)},
-	"day": {"top": Color(0.24, 0.56, 0.92), "bottom": Color(0.8, 0.94, 1), "ground": Color(0.46, 0.48, 0.56), "trim": Color(1, 0.78, 0.2), "far": Color(0.62, 0.8, 0.94), "near": Color(0.46, 0.64, 0.84), "shape": "city", "sun": Color(1, 1, 0.85)},
+	"day": {"top": Color(0.42, 0.68, 0.92), "bottom": Color(0.98, 0.95, 0.88), "ground": Color(0.46, 0.48, 0.56), "trim": Color(1, 0.78, 0.2), "far": Color(0.62, 0.8, 0.94), "near": Color(0.46, 0.64, 0.84), "shape": "city", "sun": Color(1, 1, 0.85)},
 	"factory": {"top": Color(0.12, 0.2, 0.24), "bottom": Color(0.45, 0.62, 0.52), "ground": Color(0.26, 0.31, 0.36), "trim": Color(1, 0.62, 0.15), "far": Color(0.3, 0.45, 0.43), "near": Color(0.19, 0.3, 0.32), "shape": "city", "sun": Color(0.85, 1, 0.7)},
 	"space": {"top": Color(0.02, 0.02, 0.07), "bottom": Color(0.2, 0.1, 0.36), "ground": Color(0.5, 0.5, 0.6), "trim": Color(0.86, 0.86, 0.95), "far": Color(0.26, 0.2, 0.42), "near": Color(0.36, 0.33, 0.5), "shape": "peaks", "sun": Color(0.45, 0.7, 1)},
 }
@@ -31,11 +31,32 @@ void fragment() {
 
 const LAVA_SHADER := "shader_type spatial;
 render_mode unshaded;
-void vertex() { VERTEX.y += sin(TIME * 1.7 + VERTEX.x * 0.9) * 0.12 + sin(TIME * 2.3 + VERTEX.x * 2.1) * 0.06; }
+varying vec3 at;
+varying float lid;
+void vertex() { at = VERTEX; lid = NORMAL.y; VERTEX.y += sin(TIME * 1.7 + VERTEX.x * 0.9) * 0.12 + sin(TIME * 2.3 + VERTEX.x * 2.1) * 0.06; }
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 void fragment() {
-	vec2 p = UV * vec2(40.0, 6.0);
-	float n = sin(p.x + TIME) + sin(p.x * 1.7 - TIME * 0.8 + p.y * 2.0) + sin(p.y * 3.0 + TIME * 0.6 + sin(p.x));
-	ALBEDO = mix(vec3(0.95, 0.22, 0.03), vec3(1.0, 0.78, 0.2), smoothstep(0.4, 1.6, n));
+	// Plates of dark crust that drift, with the melt bright between them.
+	vec2 p = vec2(at.x * 0.55 + TIME * 0.22, (at.y + at.z) * 1.05);
+	p += 0.7 * vec2(noise(p * 0.8 + TIME * 0.11), noise(p * 0.8 + 9.0 - TIME * 0.09));
+	vec2 i = floor(p); vec2 f = fract(p);
+	float a = 9.0; float b = 9.0; vec2 id = i;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		vec2 g = vec2(float(x), float(y));
+		float d = length(g + vec2(hash(i + g), hash(i + g + 31.7)) - f);
+		if (d < a) { b = a; a = d; id = i + g; } else if (d < b) { b = d; }
+	}
+	float seam = b - a;
+	float down = lid > 0.5 ? (at.z + 5.0) * 0.55 : 5.5 + 4.0 - at.y;
+	float crust = smoothstep(0.1, 0.34, seam) * smoothstep(0.25, 1.4, down) * (0.55 + 0.45 * hash(id));
+	vec3 melt = mix(vec3(1.0, 0.36, 0.05), vec3(1.0, 0.76, 0.26), smoothstep(0.22, 0.0, seam) * 0.8);
+	melt = mix(vec3(1.0, 0.85, 0.42), melt, smoothstep(0.0, 0.5, down));
+	vec3 c = mix(melt, vec3(0.36, 0.06, 0.05), crust * 0.86);
+	ALBEDO = c * (1.0 - 0.35 * smoothstep(2.0, 9.0, down));
 }"
 
 const ARENAS := Levels.ARENAS
@@ -77,6 +98,7 @@ var _planks: Array[RigidBody3D] = []
 var _burned := {}
 var _parked := {}
 var _rise := 0.0
+var _sliding := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -461,6 +483,8 @@ func _animate(dt: float) -> void:
 				at += Vector3(cos(a), sin(a), 0) * o.r
 		if o.has("by"):
 			at += Vector3(o.to[0], o.to[1], 0) * _on(o.by)
+		if o.get("tucked", false):
+			m.body.visible = groups[o.by].k > 0.0
 		m.body.position = at
 	for s in _belts:
 		var flip: float = 1.0 - 2.0 * _on(s.opt.get("flip", ""))
@@ -505,6 +529,7 @@ func _press_height(d: Dictionary) -> float:
 
 
 func _tick_groups(dt: float) -> void:
+	_sliding = false
 	for called: String in groups:
 		var g: Dictionary = groups[called]
 		if g.on and g.hold > 0.0:
@@ -512,7 +537,9 @@ func _tick_groups(dt: float) -> void:
 			if g.left <= 0.0:
 				g.on = false
 				Sound.play("machine", -6.0)
-		g.k = move_toward(g.k, 1.0 if g.on else 0.0, dt / 1.3)
+		var k: float = move_toward(g.k, 1.0 if g.on else 0.0, dt / 1.3)
+		_sliding = _sliding or k != g.k
+		g.k = k
 
 
 ## Throws the switch nearest to a blow, if there is one.
@@ -534,12 +561,20 @@ func hit_switch(at: Vector3, reach: float) -> bool:
 	return false
 
 
+## Whether a platform is still inside whatever it slides out of.
+func _is_away(s: Dictionary) -> bool:
+	return s.opt.get("tucked", false) and groups[s.opt.by].k < 0.04
+
+
 ## Which surfaces can be stood on at this moment.
 func _refresh() -> void:
 	surfaces.clear()
 	thin.clear()
 	for s in _all:
-		if s.has("part") and s.part.gone > 0.0 or s.opt.has("by") and top_of(s) < def.bounds[2] + 2.0:
+		if s.opt.get("tucked", false):
+			var here: bool = not _is_away(s) and not (s.has("part") and s.part.gone > 0.0)
+			s.body.collision_layer = Layers.WORLD if here else 0
+		if s.has("part") and s.part.gone > 0.0 or _is_away(s) or s.opt.has("by") and top_of(s) < def.bounds[2] + 2.0:
 			continue
 		surfaces.append(s)
 		if s.thin:
@@ -709,7 +744,7 @@ func _tick_ropes(dt: float) -> void:
 		var g := 26.0 * maxf(0.35, gravity)
 		if r.riders.is_empty():
 			r.grip = move_toward(r.grip, r.length, dt * 12.0)
-			r.v += (-g / maxf(3.0, r.grip) * sin(r.a) - r.v * 0.9 + sin(time * 0.9 + r.from.x) * 0.03) * dt
+			r.v += (-g / maxf(3.0, r.grip) * sin(r.a) - r.v * 1.6 + sin(time * 0.9 + r.from.x) * 0.03) * dt
 		else:
 			var low := 0.0
 			var pump := 0.0
@@ -718,9 +753,10 @@ func _tick_ropes(dt: float) -> void:
 				pump += f.ctl.move.x
 			r.grip = low
 			r.v += (-g / low * sin(r.a) + pump * 7.0 / low * cos(r.a) - r.v * 0.25) * dt
-		r.v = clampf(r.v, -5.0, 5.0)
-		r.a = clampf(r.a + r.v * dt, -1.35, 1.35)
-		if absf(r.a) >= 1.35:
+		var top: float = 15.0 / maxf(3.0, r.grip)
+		r.v = clampf(r.v, -top, top)
+		r.a = clampf(r.a + r.v * dt, -1.2, 1.2)
+		if absf(r.a) >= 1.2:
 			r.v *= -0.3
 		r.tail = lerpf(r.tail, r.a * 0.35 - r.v * 0.12, minf(1.0, dt * 6.0))
 
@@ -797,10 +833,8 @@ func _physics_process(dt: float) -> void:
 	_animate(dt)
 	if was != gravity:
 		PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, 26.0 * gravity)
-	for g: Dictionary in groups.values():
-		if g.k > 0.0 and g.k < 1.0:
-			_refresh()
-			break
+	if _sliding:
+		_refresh()
 	_tick_parts(dt)
 	_tick_boxes(dt)
 	_tick_ropes(dt)

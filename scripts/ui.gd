@@ -689,16 +689,18 @@ func _draw_controls() -> void:
 			_write(Vector2(cols[c], y), rows[r][c], 32, GOLD if r == 0 else PAPER, null,
 				HORIZONTAL_ALIGNMENT_LEFT if c == 0 else HORIZONTAL_ALIGNMENT_CENTER, 0.1)
 	var tips := [
-		"Punch three times for jab, cross, uppercut.  Hold up and punch to uppercut straight away.",
+		"Jump at a ledge to grab it, then hold up or toward it to climb.  Down lets go.",
+		"Hold jump in mid-air to catch a rope or hook.  Left and right swing, up and down climb, jump lets go.",
+		"Hit, shoot or grab a switch to change the level.  Glass, planks, crates and barrels all break.",
 		"Kick changes with direction: up is a head kick, down is a sweep, running is a flying teep.",
-		"In the air, kick to dropkick, or hold down and kick to stomp.",
+		"Hold up and punch for an uppercut.  In the air, kick to dropkick, or hold down and kick to stomp.",
 		"Block just before a hit lands to parry it.  Parried bullets fly back at the shooter.",
 		"Grabs beat blocks.  Then punch for knees, or kick to throw.  Hold back or up for a suplex.",
 		"Tap a direction while blocking to roll.  Punch someone on the floor for ground and pound.",
 		"Down and jump drops through thin platforms.  In co-op, hold grab beside a fallen friend to revive them.",
 	]
 	for i in tips.size():
-		_write(Vector2(size.x * 0.5, 610 + i * 46), tips[i], 30, Color(0.93, 0.93, 1), null, HORIZONTAL_ALIGNMENT_CENTER, 0.1)
+		_write(Vector2(size.x * 0.5, 600 + i * 41), tips[i], 28, Color(0.93, 0.93, 1), null, HORIZONTAL_ALIGNMENT_CENTER, 0.1)
 	_menu(size.x * 0.5, 1010, 54, 76)
 
 

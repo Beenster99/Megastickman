@@ -18,10 +18,14 @@ var _next_shot := 0.0
 var _shot_no := 0
 var _worst := 0.0
 var stats := {"deaths": 0, "falls": 0, "hits": 0, "rounds": 0, "verdicts": {}}
+## How often the level itself did something, by name.
+var used := {}
+var _seen := {}
 
 
 func _ready() -> void:
 	main = get_parent()
+	process_priority = 100
 	for a in OS.get_cmdline_user_args():
 		if a.contains("="):
 			var kv := a.trim_prefix("--").split("=")
@@ -30,6 +34,11 @@ func _ready() -> void:
 		set_physics_process(false)
 		set_process(false)
 		add_child(load("res://scripts/flowtest.gd").new())
+		return
+	if opt.has("levels"):
+		set_physics_process(false)
+		set_process(false)
+		add_child(load("res://scripts/leveltest.gd").new())
 		return
 	seed(int(opt.seed))
 	if opt.has("candidates"):
@@ -63,10 +72,15 @@ func _ready() -> void:
 	if opt.screen == "lobby":
 		main.ui._open_lobby(opt.mode if opt.mode != "demo" else "versus")
 		main.ui._join(HumanBrain.MOUSE)
+	if opt.has("mute"):
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(opt.mute), true)
 	if opt.has("gallery"):
 		_gallery()
 	if opt.show != "":
 		_stage_show()
+	if opt.has("empty"):
+		# Nobody about, to look at the place itself.
+		main.ui.visible = false
 	if opt.has("fov"):
 		main.fight.camera.fov = float(opt.fov)
 	if opt.shots != "":
@@ -110,6 +124,10 @@ const SHOWS := {
 	"roll": [[0.2, 0.7, {"block": true}], [0.4, 0.6, {"block": true, "move": Vector2(-1, 0)}]],
 	"run": [[0.0, 3.0, {"move": Vector2(-1, 0)}]],
 	"dead": [],
+	"clamber": [[0.0, 0.3, {}], [0.1, 0.11, {}, "jump"], [0.1, 2.0, {"jump_held": true, "move": Vector2(1, 0)}]],
+	"underside": [[0.1, 0.11, {}, "jump"], [0.1, 0.5, {"jump_held": true}], [0.3, 2.0, {"move": Vector2(0, 1)}]],
+	"rope": [[0.1, 0.11, {"move": Vector2(1, 0)}, "jump"], [0.0, 0.9, {"jump_held": true, "move": Vector2(1, 0)}], [0.9, 1.5, {"move": Vector2(-1, 0)}], [1.5, 2.3, {"move": Vector2(1, 0)}], [2.3, 3.1, {"move": Vector2(-1, 0)}],
+		[3.1, 4.0, {"move": Vector2(1, 0)}], [3.75, 3.76, {"move": Vector2(1, 0)}, "jump"]],
 }
 
 
@@ -128,8 +146,9 @@ func _gallery() -> void:
 func _stage_show() -> void:
 	var fight: Fight = main.fight
 	fight._clear_fighters()
-	fight.build_arena("dojo")
-	fight._bag = ["dojo"]
+	var where: String = opt.arena if opt.arena != "" else "dojo"
+	fight.build_arena(where)
+	fight._bag = [where]
 	for b in get_tree().get_nodes_in_group("props"):
 		b.queue_free()
 	fight.spawn_players()
@@ -144,6 +163,10 @@ func _stage_show() -> void:
 		if i == 0:
 			p.script_of = SHOWS[opt.show]
 		f.brain = p
+		if i == 0 and opt.has("at"):
+			var at: PackedStringArray = opt.at.split(",")
+			f.mover.global_position = Vector3(float(at[0]), float(at[1]), 0)
+			f.face = 1.0
 		f._snap_to_pose()
 
 
@@ -179,14 +202,28 @@ func _physics_process(dt: float) -> void:
 				_worst = stretch
 				if stretch > 1.2:
 					print("STRETCH %.2f limb %d state %d t %.2f" % [stretch, i, f.state, _t])
+	_watch_level(fight.arena)
+	if opt.has("empty"):
+		fight._drop_wait = 9.0
+		for f in fight.fighters:
+			f.visible = false
+			f.invincible = 1.0
+			f.brain = null
+	if opt.has("flip") and absf(_t - float(opt.flip)) < dt * 0.6:
+		# Throw every switch, to see the other half of the level.
+		for called: String in fight.arena.groups:
+			for w in fight.arena.switches:
+				if w.group == called:
+					fight.arena.hit_switch(w.at + Vector3(0, 0.8, 0), 0.3)
+					break
 	if fight.round_no != _round:
 		_round = fight.round_no
 		_lengths.append(snappedf(_round_len, 0.1))
 	_round_len = fight.round_time
 	if fmod(_t, 5.0) < dt:
-		print("t=%.0f %s round=%d wave=%d alive=%d stats=%s stretch=%.2f fps=%d phys=%.2fms nodes=%d" % [_t, fight.arena.id, fight.round_no, fight.wave,
+		print("t=%.0f %s round=%d wave=%d alive=%d stats=%s stretch=%.2f fps=%d phys=%.2fms nodes=%d draws=%d" % [_t, fight.arena.id, fight.round_no, fight.wave,
 			fight.fighters.filter(func(f: Fighter) -> bool: return f.alive()).size(), stats, _worst, Engine.get_frames_per_second(),
-			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	if stats.hits != _seen_hits or not fight.live:
 		_seen_hits = stats.hits
 		_quiet = 0.0
@@ -197,11 +234,42 @@ func _physics_process(dt: float) -> void:
 				print("    %.2f %s st=%d (%.1f, %.1f) v=(%.1f, %.1f) hp=%d floor=%s move=%s %s" % [_t, f.title, f.state, f.center().x, f.center().y - 0.95,
 					f.velocity().x, f.velocity().y, f.hp, f.on_floor, f.ctl.move, f.weapon])
 	if _t > float(opt.seconds):
+		print("LEVEL ", fight.arena.id, " ", used)
 		print("DONE ", stats, " rounds ", _lengths, " coop ", opt.coop, " ", main.fight.hud_left, " over ", main.fight.over, " wave ", main.fight.wave, " score ", main.fight.score)
 		get_tree().quit()
 
 
+func _count(what: String) -> void:
+	used[what] = used.get(what, 0) + 1
+
+
+## Counts breaks, switch throws and rope rides, whoever caused them.
+func _watch_level(arena: Arena) -> void:
+	if not is_instance_valid(arena):
+		return
+	var now := {"arena": arena}
+	for i in arena.parts.size():
+		var part: Dictionary = arena.parts[i]
+		now["%s %s" % ["wall" if part.wall else "floor", i]] = part.gone > 0.0
+	for called: String in arena.groups:
+		now["switch " + called] = arena.groups[called].on
+	for i in arena.ropes.size():
+		now["rope %d" % i] = not arena.ropes[i].riders.is_empty()
+	for f: Fighter in main.fight.fighters:
+		now[f] = {Fighter.HANG: "hang", Fighter.CLAMBER: "clamber"}.get(f.state, "")
+	if _seen.get("arena") == arena:
+		for key: Variant in now:
+			if now[key] is bool and now[key] and not _seen.get(key, false):
+				_count(key.get_slice(" ", 0))
+			elif now[key] is String and now[key] != "" and _seen.get(key, "") != now[key]:
+				_count(now[key])
+	_seen = now
+
+
 func _process(_dt: float) -> void:
+	if opt.has("follow") and not main.fight.players.is_empty():
+		var c: Vector3 = main.fight.players[0].center()
+		main.fight.camera.position = Vector3(c.x, c.y, 40)
 	if opt.shots != "" and _t >= _next_shot:
 		_next_shot += float(opt.every)
 		await RenderingServer.frame_post_draw

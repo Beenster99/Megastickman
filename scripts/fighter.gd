@@ -849,6 +849,10 @@ func _tick_swing(dt: float) -> void:
 		if mover.global_position.distance_to(want) > 1.6 * size:
 			_leave_rope(Vector2.ZERO)
 			return
+	if mover.is_on_floor() and _state_time > 0.3 and ctl.move.y <= 0.4:
+		# Standing on something, so there is no need for the rope.
+		_leave_rope(Vector2(mover.velocity.x, 0))
+		return
 	var pace: float = r.v * grip
 	var fling := Vector2(cos(r.a), sin(r.a)) * pace
 	if absf(pace) > 6.0:
@@ -1529,7 +1533,7 @@ func _fire() -> void:
 	_fire_wait = d.rate
 	_muscle[Pose.FORE_F] = 0.5
 	_sway -= 34.0 * float(d.kick)
-	Sound.play(d.sfx, -4.0 if d.get("auto", false) else 0.0, 0.05, 1.0, mover.position.x)
+	Sound.play(d.sfx, -1.5 if d.get("auto", false) else 0.0, 0.05, 1.0, mover.position.x)
 	var muzzle: Vector3 = (_weapon_node.get_node("Muzzle") as Node3D).global_position
 	muzzle.z = 0
 	# Do not let the barrel poke through walls.
