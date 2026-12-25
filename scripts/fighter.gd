@@ -1255,7 +1255,12 @@ func respawn(at: Vector3) -> void:
 	for b in limbs:
 		b.collision_mask = 0
 	_muscle.fill(1.0)
+	for body: Variant in _oneway_ignored:
+		# Or they would fall through every platform they had been under.
+		if is_instance_valid(body):
+			mover.remove_collision_exception_with(body)
 	_oneway_ignored.clear()
+	_let_go = 0.0
 	invincible = 1.2
 	_set_state(FREE)
 	_snap_to_pose()

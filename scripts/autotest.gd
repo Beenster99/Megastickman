@@ -32,6 +32,11 @@ func _ready() -> void:
 		set_process(false)
 		add_child(load("res://scripts/flowtest.gd").new())
 		return
+	if opt.has("cooptest"):
+		set_physics_process(false)
+		set_process(false)
+		add_child(load("res://scripts/cooptest.gd").new())
+		return
 	seed(int(opt.seed))
 	var roster: Array = main._bots(int(opt.bots))
 	for r: Dictionary in roster:
