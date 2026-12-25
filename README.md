@@ -8,7 +8,7 @@ the sky. Made with Godot 4.7 and Jolt physics.
 - **Co-op:** six modes against the computer: Survival, Golden Chicken, Lava Climb,
   Chained Together, Stick Heist and Boss Rush.
 - **Online:** up to four computers with a ten-letter room code, in versus and co-op.
-- 10 arenas, each four or five storeys high, 14 weapons, 6 original club and trance tracks.
+- 10 arenas, each four or five storeys high, with ropes, switches, and parts that move and break, 17 weapons, 6 original club and trance tracks.
 
 Controls are in [tools/player_readme.txt](tools/player_readme.txt) and in the game.
 
@@ -32,14 +32,18 @@ Windows export templates.
 | `scripts/fighter.gd` | The fighter: ten jointed bodies on loose springs that chase a pose, combat, ragdolls |
 | `scripts/pose.gd` | Every move as keyframes, with damage, knockback and timing |
 | `scripts/weapons.gd`, `shot.gd` | Weapon stats and models, and what they fire |
-| `scripts/arena.gd` | Arena layouts, themes, moving platforms and hazards |
+| `scripts/levels.gd` | What every arena is made of, as data, with all options explained |
+| `scripts/arena.gd` | Builds an arena and runs its moving parts, breakables, switches, ropes and hazards |
+| `scripts/scenery.gd`, `sketch.gd`, `surface.gdshader` | How an arena looks: materials, props and painted backgrounds |
 | `scripts/fight.gd` | Rounds, waves, item drops and the camera |
 | `scripts/coop/` | The rules of each co-op mode |
 | `scripts/ai_brain.gd`, `human_brain.gd` | Bots, and keyboard, mouse and gamepad input |
 | `scripts/ui.gd` | Menus and the in-fight display |
 | `net/net.gd` | Online play: the lobby, friends' buttons and the way through routers |
 | `scripts/replica.gd` | Packs the host's fight about 60 times a second, and shows it on friends' screens |
+| `scripts/sound.gd` | Picks one of several takes of each effect, pans it, and mixes in the background noise |
 | `tools/make_music.py` | Synthesises the soundtrack |
+| `tools/make_sounds.py` | Makes and masters the effects with ElevenLabs, within a credit budget |
 
 ## Test it
 

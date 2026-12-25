@@ -132,7 +132,7 @@ func save() -> void:
 
 
 func apply() -> void:
-	for pair: Array in [["Music", settings.music, -5.0], ["Sfx", settings.sfx, -2.0]]:
+	for pair: Array in [["Music", settings.music, -8.5], ["Sfx", settings.sfx, 2.0]]:
 		var bus := AudioServer.get_bus_index(pair[0])
 		AudioServer.set_bus_mute(bus, pair[1] == 0)
 		AudioServer.set_bus_volume_db(bus, linear_to_db(pow(pair[1] / 10.0, 1.6)) + pair[2] if pair[1] > 0 else -80.0)

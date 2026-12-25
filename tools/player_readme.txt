@@ -14,6 +14,18 @@ Grab, pick up, throw   Y            E                      Numpad 5 or M
 Pause                  Start        Esc                    Esc
 
 F11 switches between full screen and a window.
+
+CLIMB, SWING AND WRECK
+Ledges     Jump at one to grab it, then hold up or toward it to climb over.
+           Down lets go. Hold up under a thin platform to climb through it.
+Ropes      Hold jump in mid-air to catch a rope, chain or hook. Left and right
+           swing, up and down climb, jump lets go. You can shoot as you swing.
+Switches   Hit, shoot or grab one. Bridges slide out, lava rises, saws stop.
+Breakable  Glass, ice, planks, paper screens and crates break. Red barrels
+           explode.
+Bullets    The row of cartridges over your head is what is left in the gun.
+           An empty gun is still good for throwing.
+
 The moves are listed in the game under HOW TO FIGHT.
 
 CO-OP MODES

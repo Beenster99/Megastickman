@@ -55,6 +55,8 @@ func _ready() -> void:
 	if opt.screen == "lobby":
 		main.ui._open_lobby(opt.mode if opt.mode != "demo" else "versus")
 		main.ui._join(HumanBrain.MOUSE)
+	if opt.has("mute"):
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(opt.mute), true)
 	if opt.has("gallery"):
 		_gallery()
 	if opt.show != "":
@@ -202,9 +204,9 @@ func _physics_process(dt: float) -> void:
 		_lengths.append(snappedf(_round_len, 0.1))
 	_round_len = fight.round_time
 	if fmod(_t, 5.0) < dt:
-		print("t=%.0f %s round=%d wave=%d alive=%d stats=%s stretch=%.2f fps=%d phys=%.2fms nodes=%d" % [_t, fight.arena.id, fight.round_no, fight.wave,
+		print("t=%.0f %s round=%d wave=%d alive=%d stats=%s stretch=%.2f fps=%d phys=%.2fms nodes=%d draws=%d" % [_t, fight.arena.id, fight.round_no, fight.wave,
 			fight.fighters.filter(func(f: Fighter) -> bool: return f.alive()).size(), stats, _worst, Engine.get_frames_per_second(),
-			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	if stats.hits != _seen_hits or not fight.live:
 		_seen_hits = stats.hits
 		_quiet = 0.0

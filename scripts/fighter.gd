@@ -1533,7 +1533,7 @@ func _fire() -> void:
 	_fire_wait = d.rate
 	_muscle[Pose.FORE_F] = 0.5
 	_sway -= 34.0 * float(d.kick)
-	Sound.play(d.sfx, -4.0 if d.get("auto", false) else 0.0, 0.05, 1.0, mover.position.x)
+	Sound.play(d.sfx, -1.5 if d.get("auto", false) else 0.0, 0.05, 1.0, mover.position.x)
 	var muzzle: Vector3 = (_weapon_node.get_node("Muzzle") as Node3D).global_position
 	muzzle.z = 0
 	# Do not let the barrel poke through walls.
