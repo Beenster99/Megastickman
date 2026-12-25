@@ -25,6 +25,7 @@ func _ready() -> void:
 	await _tied_together()
 	await _loot_on_a_rope()
 	await _way_back_up()
+	await _out_before_the_start()
 	print("COOPTEST ", "ok" if problems == 0 else "%d PROBLEMS" % problems)
 	get_tree().quit(1 if problems else 0)
 
@@ -159,3 +160,16 @@ func _way_back_up() -> void:
 	a.respawn(fight.rules.way_back())
 	await _wait(1.0)
 	_check("comes back onto something above the lava", a.on_floor and a.mover.global_position.y > 12.0, a.mover.global_position)
+
+
+## Versus, but it needs the same helpers.
+func _out_before_the_start() -> void:
+	main.start_fight("versus", main._bots(3), 99)
+	fight = main.fight
+	for f in fight.players:
+		f.brain = Steady.new()
+	await _wait(0.1)
+	fight.players[1].die()
+	fight.players[2].die()
+	await _wait(2.0)
+	_check("a round ends when the others are out before it starts", fight.wins[0] == 1, fight.wins)

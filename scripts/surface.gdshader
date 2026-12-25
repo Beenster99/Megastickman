@@ -174,6 +174,13 @@ void fragment() {
 		c = fract((p.x + p.y) * 0.8) < 0.5 ? top : dark;
 		c *= 0.9 + 0.2 * noise(p * 6.0);
 	}
+	if (kind == 13) {
+		// Gingerbread, with sweets pressed into it.
+		c = base * (0.86 + 0.3 * grain);
+		vec2 f = vec2(fract(p.x / 0.7) - 0.5, (down - 0.27) / 0.7);
+		float n = floor(p.x / 0.7);
+		if (length(f) < 0.13) c = 0.55 + 0.45 * cos(6.283 * (hash(vec2(n, 2.0)) + vec3(0.0, 0.33, 0.67)));
+	}
 	if (kind != 9 && kind != 12) {
 		// Whatever lies on top: snow, grass, tar, dust. It hangs over unevenly.
 		float edge = cap * (0.65 + 0.7 * noise(vec2(p.x * 1.9, 1.0)));
