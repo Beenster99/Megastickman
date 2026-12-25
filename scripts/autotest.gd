@@ -47,6 +47,8 @@ func _ready() -> void:
 	if opt.screen == "lobby":
 		main.ui._open_lobby(opt.mode if opt.mode != "demo" else "versus")
 		main.ui._join(HumanBrain.MOUSE)
+	if opt.has("mute"):
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(opt.mute), true)
 	if opt.has("gallery"):
 		_gallery()
 	if opt.show != "":
