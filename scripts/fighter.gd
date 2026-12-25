@@ -11,7 +11,7 @@ extends Node3D
 signal died(victim: Fighter, killer: Fighter)
 signal hurt(victim: Fighter, amount: float)
 
-enum { FREE, ATTACK, STUN, RAGDOLL, HOLD, HELD, DODGE, DEAD }
+enum { FREE, ATTACK, STUN, RAGDOLL, HOLD, HELD, DODGE, DEAD, HANG, CLAMBER, SWING }
 
 const RUN := 10.0
 const JUMP := 13.2
@@ -19,6 +19,8 @@ const GRAVITY := 26.0
 const PARENTS := [-1, 0, 0, 2, 0, 4, 0, 6, 0, 8]
 const LENGTHS := [Pose.SPINE, Pose.NECK, Pose.ARM, Pose.FORE, Pose.ARM, Pose.FORE,
 	Pose.THIGH, Pose.SHIN, Pose.THIGH, Pose.SHIN]
+## How far above the feet the hands are when both arms are stretched up.
+const REACH_UP := 1.8
 const HEAD_R := 0.185
 ## How far each joint may bend while limp, in degrees relative to its parent,
 ## for a fighter facing right. Torso-relative limits for shoulders are wide.
@@ -105,6 +107,18 @@ var _throw_plan := Vector2.ZERO
 var _oneway_ignored := {}
 var _prev_tip := Vector3.ZERO
 var _parts: Array[MeshInstance3D] = []
+var _fired_at := -10000
+var _spun := 0.0
+## The ledge being held: {s, x, dir}. "x" is how far along the platform it is.
+var _ledge := {}
+var _let_go := 0.0
+var _climb_from := Vector3.ZERO
+## The rope being swung on, and how far down it the hands are.
+var on_rope := {}
+var grip := 0.0
+var _step_at := 0.0
+var _voice_at := 0.0
+var _foot := 0
 
 
 func _ready() -> void:
@@ -410,7 +424,7 @@ func _drive(dt: float) -> void:
 			carry = 0.42
 		elif i >= 6:
 			carry = 0.16 if on_floor else 0.05
-		if i == strike or i == PARENTS[maxi(0, strike)] and strike > 0 or (weapon != "" and i in [2, 3]) or state in [HOLD, DODGE]:
+		if i == strike or i == PARENTS[maxi(0, strike)] and strike > 0 or (weapon != "" and i in [2, 3]) or state in [HOLD, DODGE, HANG, CLAMBER, SWING]:
 			hz = 15.0
 			damp = 0.8
 			carry = maxf(carry, 0.35)
@@ -466,6 +480,7 @@ func _physics_process(dt: float) -> void:
 	_combo_time -= dt
 	_poise_time -= dt
 	_dropping -= dt
+	_let_go -= dt
 	if _poise_time <= 0.0:
 		_poise = 0
 	if not blocking:
@@ -492,6 +507,9 @@ func _physics_process(dt: float) -> void:
 		HOLD: _tick_hold(dt)
 		HELD: _tick_held(dt)
 		DODGE: _tick_dodge(dt)
+		HANG: _tick_hang(dt)
+		CLAMBER: _tick_clamber(dt)
+		SWING: _tick_swing(dt)
 
 	if state in [RAGDOLL, DEAD]:
 		_limit_joints()
@@ -569,7 +587,11 @@ func _physics_move(dt: float, gravity := GRAVITY) -> void:
 		_coyote = 0.1
 		_air_jumps = 1
 		if not was and fall < -6.0:
-			Sound.play("land", -10.0 + minf(8.0, -fall * 0.3))
+			Sound.play("land", -10.0 + minf(8.0, -fall * 0.3), 0.06, 1.0, mover.position.x)
+			if fall < -17.0 and match_node:
+				var s: Dictionary = match_node.arena.surface_under(self)
+				if s.has("part"):
+					match_node.arena.hurt_part(s.part, 9.0 * size, mover.global_position)
 			Fx.burst(mover.global_position + Vector3(0, 0.1, 0.4), Color(1, 1, 1, 0.8), 5, 3.0, 0.1, Vector3.UP, 85.0, 0.3, 3.0, true)
 	else:
 		_coyote -= dt
@@ -663,6 +685,8 @@ func _tick_free(dt: float) -> void:
 	_mantle()
 	_try_jump()
 	_physics_move(dt, GRAVITY * (1.35 if mover.velocity.y < 0 else 1.0))
+	if not on_floor and _let_go <= 0.0 and not blocking and match_node and (_catch_rope() or _catch_ledge()):
+		return
 	if blocking:
 		return
 	if _take("grab"):
@@ -675,6 +699,187 @@ func _tick_free(dt: float) -> void:
 			_fire()
 	elif _take("punch") or (ctl.punch_held and _state_time > 0.08 and weapon == ""):
 		_do_punch()
+
+
+# ---- climbing and swinging -------------------------------------------------
+
+## Grabs the edge of a platform while passing it, or the underside of a thin one.
+func _catch_ledge() -> bool:
+	if mover.velocity.y > 3.0 or size > 1.6 or ctl.move.y < -0.4:
+		return false
+	var me := mover.global_position
+	for s: Dictionary in match_node.arena.surfaces:
+		if s.type in ["bounce", "bridge"]:
+			continue
+		var rise: float = match_node.arena.top_of(s) - me.y
+		if rise < 0.8 * size or rise > 2.05 * size:
+			continue
+		var x: float = me.x - match_node.arena.center_x(s)
+		var half: float = s.w * 0.5
+		var dir := -signf(x)
+		if absf(x) > half - 0.15:
+			if absf(x) > half + 0.6 * size or ctl.move.x * dir < 0.3 and ctl.move.y < 0.5:
+				continue
+			_grab_ledge(s, -dir * (half + 0.27 * size), dir)
+			return true
+		if s.thin and ctl.move.y > 0.5 and rise > 1.3 * size:
+			_grab_ledge(s, x, face)
+			return true
+	return false
+
+
+func _grab_ledge(s: Dictionary, x: float, dir: float) -> void:
+	_ledge = {"s": s, "x": x, "dir": dir}
+	_climb_from = mover.global_position
+	mover.velocity = Vector3.ZERO
+	face = dir
+	_spin = 0.0
+	_air_jumps = 1
+	_set_state(HANG)
+	Sound.play("rope", -7.0, 0.1, 1.2, mover.position.x)
+
+
+func _ledge_spot() -> Vector3:
+	var arena: Arena = match_node.arena
+	return Vector3(arena.center_x(_ledge.s) + _ledge.x, arena.top_of(_ledge.s) - REACH_UP * size, 0)
+
+
+func _tick_hang(dt: float) -> void:
+	if not match_node.arena.surfaces.has(_ledge.s):
+		# It broke off.
+		_let_go = 0.3
+		_set_state(FREE)
+		return
+	_update_aim()
+	face = _ledge.dir if weapon == "" else face
+	mover.global_position = _climb_from.lerp(_ledge_spot(), minf(1.0, _state_time / 0.08))
+	mover.velocity = Vector3.ZERO
+	on_floor = false
+	if weapon != "" and not Weapons.DEFS[weapon].get("melee", false) and (_take("punch") or (Weapons.DEFS[weapon].get("auto", false) and ctl.punch_held)):
+		_fire()
+	if _state_time < 0.09:
+		return
+	if ctl.move.y < -0.5:
+		_let_go = 0.35
+		_dropping = 0.2
+		_jump_buffer = 0.0
+		_set_state(FREE)
+	elif _jump_buffer > 0.0 and ctl.move.x * _ledge.dir < -0.3:
+		# Kick off, away from it.
+		_let_go = 0.3
+		_jump_buffer = 0.0
+		mover.velocity = Vector3(-_ledge.dir * 8.0, JUMP * 0.95, 0)
+		_spin = -300.0
+		_set_state(FREE)
+		Sound.play("jump", -9.0, 0.06, 1.0, mover.position.x)
+	elif _jump_buffer > 0.0 or ctl.move.y > 0.4 or ctl.move.x * _ledge.dir > 0.4 and _state_time > 0.16:
+		_jump_buffer = 0.0
+		_climb_from = mover.global_position
+		_set_state(CLAMBER)
+		Sound.play("heave", -11.0, 0.1, 1.0, mover.position.x)
+
+
+## Up with the elbows, then a knee, then over.
+func _tick_clamber(_dt: float) -> void:
+	if not match_node.arena.surfaces.has(_ledge.s):
+		_set_state(FREE)
+		return
+	var base := _ledge_spot()
+	var k := clampf(_state_time / 0.3, 0.0, 1.0)
+	var up := smoothstep(0.0, 0.72, k)
+	var over := smoothstep(0.5, 1.0, k)
+	var inward: float = _ledge.dir * 0.62 * size if absf(_ledge.x) > _ledge.s.w * 0.5 else 0.0
+	mover.global_position = base + Vector3(inward * over, (REACH_UP * size + 0.05) * up, 0)
+	mover.velocity = Vector3.ZERO
+	if k >= 1.0:
+		_oneway_ignored.erase(_ledge.s.body)
+		mover.remove_collision_exception_with(_ledge.s.body)
+		mover.velocity = Vector3(ctl.move.x * 5.0, 0, 0)
+		on_floor = true
+		_coyote = 0.1
+		_let_go = 0.15
+		_set_state(FREE)
+
+
+func _catch_rope() -> bool:
+	if size > 1.6 or ctl.move.y < -0.4 or not (ctl.jump_held or ctl.move.y > 0.4 or _queued == "grab" and _queue_time > 0.0):
+		return false
+	var hands := mover.global_position + Vector3(0, REACH_UP * size * 0.86, 0)
+	var near: Dictionary = match_node.arena.rope_near(hands, 0.62 * size)
+	if near.is_empty():
+		return false
+	_queue_time = 0.0
+	on_rope = near.rope
+	grip = near.d
+	_climb_from = mover.global_position
+	var r := on_rope
+	var along := Vector2(cos(r.a), sin(r.a))
+	var push := Vector2(mover.velocity.x, mover.velocity.y).dot(along) / grip
+	r.v = push if absf(push) > absf(r.v) else lerpf(r.v, push, 0.5)
+	r.riders.append(self)
+	_spin = 0.0
+	_air_jumps = 1
+	_set_state(SWING)
+	Sound.play("rope", -2.0, 0.08, 1.0, mover.position.x)
+	return true
+
+
+func _tick_swing(dt: float) -> void:
+	_update_aim()
+	var arena: Arena = match_node.arena
+	var r := on_rope
+	on_floor = false
+	grip = clampf(grip - ctl.move.y * 3.4 * dt, 1.3, r.length - 0.1)
+	if absf(ctl.move.y) > 0.4 and _time > _step_at:
+		_step_at = _time + 0.3
+		Sound.play("rope", -12.0, 0.15, 1.1, mover.position.x)
+	elif absf(r.v) > 1.3 and _time > _step_at:
+		_step_at = _time + 0.9
+		Sound.play("creak", -13.0, 0.15, 1.0, mover.position.x)
+	var hands := arena.rope_point(r, grip)
+	var lean: float = clampf(r.a * 0.75 + r.v * 0.08, -1.1, 1.1)
+	var want := hands - Vector3(sin(-lean), cos(lean), 0) * REACH_UP * size
+	want = _climb_from.lerp(want, minf(1.0, _state_time / 0.1)) if _state_time < 0.1 else want
+	_one_way()
+	mover.velocity = ((want - mover.global_position) / dt).limit_length(34.0)
+	mover.move_and_slide()
+	mover.position.z = 0
+	if mover.get_slide_collision_count() > 0 and mover.global_position.distance_to(want) > 0.35 * size:
+		r.v *= 0.9
+		if mover.global_position.distance_to(want) > 1.6 * size:
+			_leave_rope(Vector2.ZERO)
+			return
+	var pace: float = r.v * grip
+	var fling := Vector2(cos(r.a), sin(r.a)) * pace
+	if absf(pace) > 6.0:
+		_boot_from_rope(signf(pace))
+	if weapon != "" and not Weapons.DEFS[weapon].get("melee", false) and (_take("punch") or (Weapons.DEFS[weapon].get("auto", false) and ctl.punch_held)):
+		_fire()
+	if _jump_buffer > 0.0 and _state_time > 0.12:
+		_jump_buffer = 0.0
+		if ctl.move.y < -0.5:
+			_leave_rope(Vector2.ZERO)
+		else:
+			_leave_rope(Vector2(fling.x * 1.15 + ctl.move.x * 2.5, maxf(0.0, fling.y) + 9.5))
+			_spin = -360.0
+			Sound.play("whoosh", -4.0, 0.08, 1.0, mover.position.x)
+
+
+func _leave_rope(v: Vector2) -> void:
+	_let_go = 0.45
+	mover.velocity = Vector3(v.x, v.y, 0)
+	_set_state(FREE)
+
+
+## Anyone in the way of a fast swing gets both feet.
+func _boot_from_rope(way: float) -> void:
+	var feet := (tip(Pose.SHIN_F) + tip(Pose.SHIN_B)) * 0.5
+	for f: Fighter in get_tree().get_nodes_in_group("fighters"):
+		if f == self or f.team == team or not f.alive() or f.is_down() or f.invincible > 0.0:
+			continue
+		if f.center().distance_to(feet) < 1.0 * f.size and Time.get_ticks_msec() > int(f.get_meta("booted", 0)):
+			f.set_meta("booted", Time.get_ticks_msec() + 700)
+			f.take_hit({"from": self, "damage": 14.0 * power, "knock": Vector2(way * 13.0, 7.0), "launch": true, "pos": feet, "kind": "melee", "sfx": "kick"})
 
 
 # ---- attacks ---------------------------------------------------------------
@@ -750,6 +955,8 @@ func _do_grab() -> void:
 			equip(w.get_meta("weapon"), w.get_meta("ammo"))
 			w.queue_free()
 			return
+		if match_node.arena.hit_switch(center(), 0.7 * size):
+			return
 	_start("grab")
 
 
@@ -804,14 +1011,24 @@ func _sweep_hit() -> void:
 	s.radius = radius
 	q.shape = s
 	q.exclude = _own
-	q.collision_mask = Layers.LIMB | Layers.MOVER | Layers.PROP
+	q.collision_mask = Layers.LIMB | Layers.MOVER | Layers.PROP | Layers.WORLD
+	if match_node and not _hit_set.has("switch") and match_node.arena.hit_switch(end, radius):
+		_hit_set["switch"] = true
 	for p in points:
 		q.transform = Transform3D(Basis(), Vector3(p.x, p.y, 0))
 		for r in get_world_3d().direct_space_state.intersect_shape(q, 24):
 			var o: CollisionObject3D = r.collider
 			if o.has_meta("fighter"):
 				_connect(o.get_meta("fighter"), p, o.get_meta("limb", 0))
-			elif o is RigidBody3D and not _hit_set.has(o):
+			elif o.has_meta("part") and not _hit_set.has(o):
+				var part: Dictionary = o.get_meta("part")
+				# Fists go through walls. Floors only give way to a stomp.
+				if part.wall or _move.has("dive"):
+					_hit_set[o] = true
+					Sound.play("hit_wood" if part.stuff in ["wood", "paper"] else "hit_stone", -4.0, 0.08, 1.0, p.x)
+					Fx.impact(p, 0.25, Color.WHITE)
+					match_node.arena.hurt_part(part, _move.damage * 1.6 * power * size, p, Vector3(face * 10.0, 2, 0))
+			elif o is RigidBody3D and o.collision_layer & Layers.PROP and not _hit_set.has(o):
 				_hit_set[o] = true
 				_smack_prop(o)
 		if state != ATTACK:
@@ -825,7 +1042,9 @@ func _smack_prop(b: RigidBody3D) -> void:
 	b.set_meta("thrower", self)
 	b.set_meta("hot_until", Time.get_ticks_msec() + 1500)
 	Fx.impact(b.global_position, 0.3, Color(0.8, 0.6, 0.4))
-	Sound.play("crate", -6.0)
+	Sound.play("hit_metal" if b.has_meta("barrel") else "crate", -4.0, 0.08, 1.0, b.global_position.x)
+	if match_node:
+		match_node.arena.hurt_box(b, _move.damage * power, self)
 
 
 func _connect(f: Fighter, at: Vector3, limb: int) -> void:
@@ -845,7 +1064,7 @@ func _connect(f: Fighter, at: Vector3, limb: int) -> void:
 	var strength := power * (1.0 + (size - 1.0) * 0.9)
 	var damage: float = _move.damage
 	var knock: Vector2 = _move.knock
-	var sfx: String = ["punch1", "punch2", "punch3"].pick_random() if damage < 11.0 else "kick1"
+	var sfx: String = "punch" if damage < 11.0 else "kick"
 	if _move.get("weapon", false):
 		var d: Dictionary = Weapons.DEFS[weapon]
 		damage = d.damage
@@ -867,7 +1086,7 @@ func _connect(f: Fighter, at: Vector3, limb: int) -> void:
 # ---- being hit -------------------------------------------------------------
 
 func can_be_grabbed(_by: Fighter) -> bool:
-	return invincible <= 0.0 and size < 1.4 and state in [FREE, ATTACK, STUN]
+	return invincible <= 0.0 and size < 1.4 and state in [FREE, ATTACK, STUN, HANG, SWING]
 
 
 func _facing(from: Vector3) -> bool:
@@ -923,6 +1142,9 @@ func take_hit(h: Dictionary) -> String:
 		Sound.play(h.sfx, 0.0 if big else -3.0)
 	if not h.get("quiet", false):
 		Fx.impact(pos, clampf(damage / 22.0, 0.08, 1.0), color)
+	if big and state != DEAD and _time > _voice_at:
+		_voice_at = _time + 0.7
+		Sound.play("oof", -6.0, 0.12, clampf(1.15 / sqrt(size), 0.6, 1.2), pos.x)
 	_poise += 1
 	_poise_time = 0.9
 	_lose_hp(damage, from)
@@ -1003,7 +1225,9 @@ func die(from: Fighter = null) -> void:
 		_drop_weapon(false)
 	_set_state(DEAD)
 	_go_limp()
-	Sound.play("bigko", 0.0)
+	Sound.play("bigko", 0.0, 0.06, 1.0, center().x)
+	if from == null or randf() < 0.45:
+		Sound.play("yell", -6.0, 0.1, clampf(1.1 / sqrt(size), 0.6, 1.2), center().x)
 	Fx.add_shake(0.25)
 	if from and from != self:
 		from.kills += 1
@@ -1103,7 +1327,7 @@ func _dodge(dir: float) -> void:
 	invincible = 0.28
 	mover.velocity.x = dir * 13.0
 	_spin = -360.0
-	Sound.play("whoosh1", -8.0, 0.1, 0.8)
+	Sound.play("whoosh", -8.0, 0.1, 0.8)
 
 
 func _tick_dodge(dt: float) -> void:
@@ -1154,7 +1378,7 @@ func _tick_hold(dt: float) -> void:
 	if (_take("punch") or _take("jump")) and _hold_hits < 3:
 		_hold_hits += 1
 		_kick_back = 1.0
-		Sound.play("punch2")
+		Sound.play("punch")
 		Fx.impact(_hold.center(), 0.25, _hold.color)
 		_hold._flinch(0, Vector2(face * 4, 5))
 		_hold._lose_hp(5.0 * power, self)
@@ -1219,8 +1443,10 @@ func equip(id: String, rounds := -1) -> void:
 	_place_weapon()
 	_weapon_node.reset_physics_interpolation()
 	_fire_wait = 0.15
-	Sound.play("pickup", -2.0)
-	pass
+	_fired_at = -10000
+	Sound.play("pickup", -4.0, 0.06, 1.0, mover.position.x)
+	if Weapons.DEFS[id].has("rack"):
+		Sound.play(Weapons.DEFS[id].rack, -2.0, 0.05, 1.0, mover.position.x)
 
 
 func _drop_weapon(spent: bool, fling := Vector2.INF) -> void:
@@ -1248,19 +1474,47 @@ func throw_weapon() -> void:
 	_start("throw")
 
 
+## The gun jumps in the hand: called for every shot, on every computer.
+func kick_back() -> void:
+	_kick_back = 1.0
+	_fired_at = Time.get_ticks_msec()
+
+
 func _place_weapon() -> void:
 	if not _weapon_node:
 		return
+	var d: Dictionary = Weapons.DEFS[weapon]
 	var hand := tip(Pose.FORE_F)
-	var angle := atan2(_aim.y, _aim.x) + _kick_back * 0.25 * face
-	if Weapons.DEFS[weapon].get("melee", false) or is_down():
+	var kick: float = d.get("kick", 0.0) * _kick_back
+	var angle := atan2(_aim.y, _aim.x) + kick * 0.24 * face
+	if d.get("melee", false) or is_down():
 		var fore := limbs[Pose.FORE_F].global_rotation.z
 		angle = fore - PI * 0.5 + deg_to_rad(50) * face
+	else:
+		hand -= Vector3(_aim.x, _aim.y, 0) * kick * 0.13 * size
 	var b := Basis(Vector3.BACK, angle)
 	if face < 0.0:
 		b = b * Basis(Vector3.RIGHT, PI)
 	hand.z = 0.16 * size
 	_weapon_node.global_transform = Transform3D(b.scaled_local(Vector3.ONE * size), hand)
+	_work_action()
+
+
+## Slides slam back, pumps get pumped and barrels spin.
+func _work_action() -> void:
+	var since := (Time.get_ticks_msec() - _fired_at) / 1000.0
+	var slide := _weapon_node.get_node_or_null("Slide") as Node3D
+	if slide:
+		slide.position.x = -0.11 * clampf(1.0 - since / 0.09, 0.0, 1.0)
+	var pump := _weapon_node.get_node_or_null("Pump") as Node3D
+	if pump:
+		pump.position.x = -0.17 * sin(PI * clampf((since - 0.2) / 0.26, 0.0, 1.0))
+	var barrels := _weapon_node.get_node_or_null("Barrels") as Node3D
+	if barrels:
+		barrels.rotation.x += 0.75 * clampf(1.0 - (since - 0.1) / 0.8, 0.0, 1.0)
+	var drum := _weapon_node.get_node_or_null("Drum") as Node3D
+	if drum:
+		drum.rotation.x = ammo * PI / 3.0
 
 
 func _fire() -> void:
@@ -1268,14 +1522,14 @@ func _fire() -> void:
 		return
 	var d: Dictionary = Weapons.DEFS[weapon]
 	if ammo <= 0:
-		Sound.play("empty")
+		Sound.play("empty", 0.0, 0.06, 1.0, mover.position.x)
 		throw_weapon()
 		return
 	ammo -= 1
 	_fire_wait = d.rate
-	_kick_back = 1.0
 	_muscle[Pose.FORE_F] = 0.5
-	Sound.play(d.sfx, -3.0 if d.get("auto", false) else 0.0)
+	_sway -= 34.0 * float(d.kick)
+	Sound.play(d.sfx, -4.0 if d.get("auto", false) else 0.0, 0.05, 1.0, mover.position.x)
 	var muzzle: Vector3 = (_weapon_node.get_node("Muzzle") as Node3D).global_position
 	muzzle.z = 0
 	# Do not let the barrel poke through walls.
@@ -1284,14 +1538,38 @@ func _fire() -> void:
 	var wall := get_world_3d().direct_space_state.intersect_ray(q)
 	if wall:
 		muzzle = wall.position + wall.normal * 0.1
-	Fx.flash(muzzle + Vector3(0, 0, 0.3), Color(1, 0.85, 0.4, 0.95), 0.3 * size, 0.06)
-	Fx.add_shake(0.05 + d.recoil * 0.025)
+	var a0 := atan2(_aim.y, _aim.x)
+	kick_back()
+	Fx.muzzle(muzzle, a0, d.flash * size, d.get("tint", Color(1, 0.72, 0.25)), net_id)
+	if d.get("back_blast", false):
+		Fx.muzzle(from - Vector3(_aim.x, _aim.y, 0) * 0.8 * size, a0 + PI, d.flash * 0.8 * size, Color(1, 0.72, 0.25))
+	Fx.add_shake(0.03 + d.recoil * 0.022)
 	mover.velocity -= Vector3(_aim.x, _aim.y * (0.9 if not on_floor else 0.3), 0) * d.recoil / size
+	if state == SWING:
+		on_rope.v -= _aim.x * d.recoil * 0.35 / grip
 	for i in int(d.get("pellets", 1)):
-		var a := atan2(_aim.y, _aim.x) + deg_to_rad(randf_range(-d.spread, d.spread))
+		var a := a0 + deg_to_rad(randf_range(-d.spread, d.spread))
 		Shot.launch(self, d, muzzle, Vector2(cos(a), sin(a)))
+	_spit_shell(d)
 	if ammo <= 0:
 		_fire_wait = 0.3
+
+
+func _spit_shell(d: Dictionary) -> void:
+	if d.shell == "" and not d.rack in ["pump", "bolt"]:
+		return
+	if d.rate < 0.3:
+		Fx.shell((_weapon_node.get_node("Eject") as Node3D).global_position, -face, d.shell)
+		return
+	# Worked by hand, a moment after the shot.
+	var held := weapon
+	match_node.wait(0.22, func() -> void:
+		if weapon != held or not alive():
+			return
+		if d.shot in ["bullet", "rail"]:
+			Sound.play(d.rack, -5.0, 0.05, 1.0, mover.position.x)
+		if d.shell != "":
+			Fx.shell((_weapon_node.get_node("Eject") as Node3D).global_position, -face, d.shell))
 
 
 func go_mega(seconds: float) -> void:
@@ -1316,6 +1594,7 @@ func show_moment(a: Dictionary, b: Dictionary, k: float) -> void:
 	hp = a.hp * max_hp
 	ammo = a.ammo
 	_aim = Vector2.from_angle(a.aim)
+	_kick_back = maxf(0.0, _kick_back - get_process_delta_time() * 6.0)
 	if absf(a.size - size) > 0.03:
 		resize(a.size)
 	var held: String = Replica.KINDS[mini(a.weapon - 1, Replica.KINDS.size() - 1)] if a.weapon > 0 else ""
@@ -1367,6 +1646,9 @@ func _animate(dt: float) -> void:
 	if on_floor or state == HOLD:
 		var stride := lerpf(0.2, 0.52, minf(1.0, pace))
 		_phase += v * PI / (2.0 * stride) * dt
+		if absf(v) > 4.0 and on_floor and int(_phase / PI) != _foot:
+			_foot = int(_phase / PI)
+			Sound.play("step", -15.0, 0.12, 1.0, mover.position.x)
 		if absf(v) > 0.6:
 			var lift := lerpf(0.12, 0.42, minf(1.0, pace))
 			p[Pose.OFF_Y] = -0.07 + 0.11 * absf(sin(_phase)) * pace
@@ -1405,7 +1687,7 @@ func _animate(dt: float) -> void:
 			p[Pose.FORE_F] = p[Pose.ARM_F] + 18.0
 			p[Pose.ARM_B] = -95.0 + rise * 70.0 - flap
 			p[Pose.FORE_B] = p[Pose.ARM_B] - 12.0
-	if weapon != "" and state in [FREE, STUN]:
+	if weapon != "" and state in [FREE, STUN, HANG, SWING]:
 		_aim_arms(p)
 	if blocking:
 		p[Pose.ARM_F] = 72.0
@@ -1445,6 +1727,21 @@ func _animate(dt: float) -> void:
 			p[Pose.THIGH_F] = 30.0 - w * 40.0
 			p[Pose.THIGH_B] = w * 40.0
 			p[Pose.OFF_Y] = 0.12
+		HANG, SWING:
+			_dangle(p)
+			rate = 0.35
+		CLAMBER:
+			var k := clampf(_state_time / 0.3, 0.0, 1.0)
+			p[Pose.ARM_F] = lerpf(170.0, 25.0, k)
+			p[Pose.FORE_F] = lerpf(178.0, 10.0, k * k)
+			p[Pose.ARM_B] = lerpf(165.0, 5.0, k)
+			p[Pose.FORE_B] = lerpf(178.0, 0.0, k * k)
+			p[Pose.TORSO] = 10.0 + 45.0 * sin(k * PI)
+			p[Pose.THIGH_F] = 125.0 * sin(k * PI * 0.8)
+			p[Pose.SHIN_F] = -30.0
+			p[Pose.THIGH_B] = -25.0
+			p[Pose.SHIN_B] = -50.0
+			rate = 0.5
 		DODGE:
 			p[Pose.OFF_Y] = -0.3
 			p[Pose.THIGH_F] = 110.0
@@ -1463,6 +1760,32 @@ func _animate(dt: float) -> void:
 	# _spin counts down to zero, so a flip starts and ends upright.
 	_spin = move_toward(_spin, 0.0, 1050.0 * dt)
 	_pose[Pose.SPIN] = 0.0
+
+
+## Hanging by the arms, legs swinging about.
+func _dangle(p: PackedFloat32Array) -> void:
+	var w := sin(_time * 5.0 + index)
+	var armed := weapon != ""
+	p[Pose.ARM_B] = 172.0
+	p[Pose.FORE_B] = 180.0
+	if not armed:
+		p[Pose.ARM_F] = 166.0
+		p[Pose.FORE_F] = 184.0
+	p[Pose.TORSO] = 2.0
+	p[Pose.HEAD] = -14.0
+	p[Pose.THIGH_F] = 14.0 + w * 12.0
+	p[Pose.SHIN_F] = -12.0 + w * 9.0
+	p[Pose.THIGH_B] = -8.0 - w * 12.0
+	p[Pose.SHIN_B] = -34.0 - w * 9.0
+	if state == SWING and not on_rope.is_empty():
+		# Legs kick out ahead of the swing.
+		var v: float = clampf(on_rope.v * grip * face / 9.0, -1.0, 1.0)
+		p[Pose.SPIN] = 0.0
+		p[Pose.TORSO] = rad_to_deg(clampf(on_rope.a * 0.75 + on_rope.v * 0.08, -1.1, 1.1)) * -face
+		p[Pose.THIGH_F] = 14.0 + v * 68.0 - p[Pose.TORSO] * 0.5
+		p[Pose.SHIN_F] = -8.0 + v * 52.0 - p[Pose.TORSO] * 0.5
+		p[Pose.THIGH_B] = -6.0 + v * 55.0 - p[Pose.TORSO] * 0.5
+		p[Pose.SHIN_B] = -28.0 + v * 48.0 - p[Pose.TORSO] * 0.5
 
 
 func _aim_arms(p: PackedFloat32Array) -> void:

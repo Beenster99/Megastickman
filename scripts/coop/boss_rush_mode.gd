@@ -93,7 +93,6 @@ func _wake_twin(dt: float) -> void:
 		if _nap[b] > 8.0:
 			_nap.erase(b)
 			fight.bring_back(b, 0.45)
-			Fx.word(b.center(), "WAKEY WAKEY!", Color(0.9, 0.6, 1), 1.2)
 
 
 func _grow(b: Fighter) -> void:
@@ -105,7 +104,6 @@ func _grow(b: Fighter) -> void:
 	b.resize(b.base_size)
 	b.power *= 1.15
 	b.invincible = 1.0
-	Fx.word(b.center(), "BIGGER!", Color(1, 0.3, 0.3), 2.0)
 	Fx.flash(b.center(), Color(1, 0.4, 0.3, 0.9), 3.0, 0.3)
 	Fx.slow(0.3, 0.2)
 	Sound.play("mega")
@@ -161,8 +159,7 @@ class BossBrain extends AiBrain:
 			_leaping = true
 			f.mover.velocity = Vector3(clampf((_target.center().x - f.center().x) * 0.9, -9, 9), 16.5, 0)
 			f.on_floor = false
-			Fx.word(f.center(), "HUP!", Color(1, 0.8, 0.4), 1.4)
-			Sound.play("whoosh2", 0.0, 0.0, 0.6)
+			Sound.play("whoosh", 0.0, 0.0, 0.6)
 
 	func _slam(f: Fighter) -> void:
 		var at := f.mover.global_position
@@ -197,7 +194,6 @@ class BossBrain extends AiBrain:
 		if randf() < 0.35 and f.state == Fighter.FREE:
 			var d := _target.center() - f.center()
 			Shot.launch(f, Weapons.DEFS.blackhole, f.center() + Vector3(signf(d.x) * 0.8, 0.3, 0), Vector2(d.x, d.y + 1.0).normalized())
-			Fx.word(f.center(), "VOID!", tint, 1.3)
 			return
 		var spot := _target.mover.global_position + Vector3(-_target.face * 1.3, 0.4, 0)
 		if f.match_node.arena.surface_at(spot, 4.0).is_empty():

@@ -31,6 +31,7 @@ var _shop_ban := 0.0
 ## Ledge being aimed for while falling. Kept until landing, so as not to dither.
 var _rescue := {}
 var _epoch := 0
+var _rope_time := 0.0
 
 
 func _init(how_good := 0.6, how := "brawler") -> void:
@@ -63,6 +64,11 @@ func think(f: Fighter, c: Ctl, dt: float) -> void:
 		_target = _pick_target(f)
 		_aim_error = randfn(0.0, lerpf(0.22, 0.05, skill))
 	var errand: Variant = fight.errand(f)
+	if not _target and f.state in [Fighter.HANG, Fighter.CLAMBER, Fighter.SWING]:
+		c.move.y = 1.0
+		if f.state == Fighter.SWING:
+			_swing(f, c, errand if errand != null else Vector3.ZERO)
+		return
 	if not _target:
 		if errand != null:
 			_travel(f, c, fight, errand, dt)
@@ -74,6 +80,12 @@ func think(f: Fighter, c: Ctl, dt: float) -> void:
 		return
 	if f.state == Fighter.HOLD:
 		_grapple(f, c)
+		return
+	if f.state in [Fighter.HANG, Fighter.CLAMBER]:
+		c.move.y = 1.0
+		return
+	if f.state == Fighter.SWING:
+		_swing(f, c, _target.center())
 		return
 
 	var me := f.mover.global_position
@@ -112,6 +124,19 @@ func think(f: Fighter, c: Ctl, dt: float) -> void:
 	if absf(gap.y) < 1.5 * f.size and absf(gap.x) < close + 0.5:
 		_brawl(f, c, gap, close)
 	_stay_safe(f, c, fight)
+
+
+## Works up a swing and lets go on the way toward the target.
+func _swing(f: Fighter, c: Ctl, goal: Vector3) -> void:
+	_rope_time = 0.0 if f._state_time < 0.05 else _rope_time
+	_rope_time += 1.0 / 120.0
+	var v: float = f.on_rope.v
+	c.move.x = signf(v) if absf(v) > 0.15 else signf(goal.x - f.center().x)
+	c.jump_held = true
+	var on := v * (goal.x - f.center().x) > 0.0
+	if on and absf(v) * f.grip > 5.0 and f.on_rope.a * v > 0.1 or _rope_time > 2.6:
+		c.jump = true
+		c.move.x = signf(goal.x - f.center().x)
 
 
 func is_attacking(who: Fighter) -> bool:
@@ -400,6 +425,17 @@ func _stay_safe(f: Fighter, c: Ctl, fight: Fight) -> void:
 			if c.kick:
 				c.kick = false
 	_pushing = absf(c.move.x) > 0.5
+	if f.on_floor and arena.press_over(me + Vector3(signf(c.move.x) * 0.6, 0, 0)):
+		# Not under there, not now.
+		if arena.press_over(me):
+			c.move.x = signf(c.move.x) if absf(c.move.x) > 0.1 else 1.0
+		else:
+			c.move.x = 0.0
+	# Now and then a bot cannot resist a switch.
+	if skill > 0.2 and randf() < 0.004 and f.state == Fighter.FREE and f.weapon == "":
+		for w in arena.switches:
+			if absf(w.at.x - me.x) < 0.9 and absf(w.at.y - me.y) < 0.6 and not c.punch and not c.kick:
+				c.grab = true
 	for s in arena.saw_positions():
 		var d: Vector3 = s - f.center()
 		if absf(d.x) > 3.2 or d.y > 1.9 or d.y < -4.0:

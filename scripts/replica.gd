@@ -7,7 +7,7 @@ extends RefCounted
 ## shows the moment a little before the newest, sliding from one to the next.
 
 const KINDS := ["heal", "mega", "pistol", "uzi", "shotgun", "minigun", "rocket", "rail", "glove", "chicken", "banana",
-	"blackhole", "saw", "bat", "pan", "fish", "loot"]
+	"blackhole", "saw", "bat", "pan", "fish", "loot", "revolver", "rifle", "sniper"]
 const SHOTS := ["bullet", "rocket", "glove", "chicken", "banana", "blackhole", "saw"]
 const SHOT_0 := 40
 const PEEL := 60
@@ -68,6 +68,9 @@ func pack(fight: Fight, match_no: int, clock: float) -> PackedByteArray:
 	b.put_float(clock)
 	b.put_float(fight.arena.time)
 	b.put_float(maxf(fight.arena.lava_y, -1000.0))
+	var parts := fight.arena.pack_parts()
+	b.put_u8(parts.size())
+	b.put_data(parts)
 	b.put_u8(fight.fighters.size())
 	for f in fight.fighters:
 		b.put_u16(f.net_id)
@@ -161,6 +164,7 @@ func _read(data: PackedByteArray) -> Dictionary:
 	b.data_array = data
 	b.get_u8()
 	var p := {"pace": b.get_u8() / 100.0, "epoch": b.get_u16(), "clock": b.get_float(), "time": b.get_float(), "lava": b.get_float()}
+	p.parts = b.get_data(b.get_u8())[1]
 	var fighters := {}
 	for n in b.get_u8():
 		if b.get_available_bytes() < 42:
@@ -239,6 +243,7 @@ func show(fight: Fight, dt: float) -> void:
 		_clear(fight)
 		fight.build_arena(arenas[a.epoch])
 		fight.epoch = a.epoch
+	fight.arena.show_parts(a.parts, b.parts, k)
 	fight.arena.show_moment(lerpf(a.time, b.time, k), lerpf(a.lava, b.lava, k))
 	fight.arena.move_loose(a.loose, b.loose, k)
 	_show_fighters(fight, a, b, k)
@@ -350,7 +355,9 @@ func _play(e: Array) -> void:
 	match e[0]:
 		"burst": Fx.burst.callv(e.slice(1))
 		"flash": Fx.flash.callv(e.slice(1))
-		"word": Fx.word.callv(e.slice(1))
+		"muzzle": Fx.muzzle.callv(e.slice(1))
+		"shell": Fx.shell.callv(e.slice(1))
+		"debris": Fx.debris.callv(e.slice(1))
 		"shake": Fx.add_shake(e[1])
 		"impact": Fx.impact(e[1], e[2], e[3])
 		"beam": Fx.beam(e[1], e[2])

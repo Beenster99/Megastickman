@@ -57,7 +57,7 @@ func _physics_process(dt: float) -> void:
 			f.mover.velocity += pull
 	for b: RigidBody3D in get_tree().get_nodes_in_group("props"):
 		var d := global_position - b.global_position
-		if d.length() < REACH:
+		if d.length() < REACH and not b.freeze:
 			b.sleeping = false
 			b.linear_velocity += d.normalized() * 55.0 * dt
 	if age > 2.3:

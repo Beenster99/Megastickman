@@ -44,7 +44,9 @@ static func _rail(who: Fighter, d: Dictionary, at: Vector3, dir: Vector2) -> voi
 		var near := Geometry3D.get_closest_point_to_segment(f.center(), at, end)
 		if near.distance_to(f.center()) < 0.75 * f.size:
 			f.take_hit({"from": who, "damage": d.damage * who.power, "knock": Vector2(dir.x * d.knock, dir.y * d.knock + 4.0),
-				"launch": true, "pos": near, "kind": "shot", "sfx": "kick1"})
+				"launch": true, "pos": near, "kind": "shot", "sfx": "kick"})
+	if wall and wall.collider.has_meta("part"):
+		Fx.stage.arena.hurt_part(wall.collider.get_meta("part"), d.damage * 2.0, end, dir3 * 10.0)
 	Fx.beam(at, end)
 	Fx.flash(end, Color(0.5, 0.95, 1, 0.9), 0.9, 0.2)
 	Fx.burst(end, Color(0.6, 0.95, 1), 16, 12.0, 0.09)
@@ -117,6 +119,9 @@ func _physics_process(dt: float) -> void:
 		end = wall.position
 	if _touch_fighters(global_position, end):
 		return
+	if age > 0.03 and Fx.stage.arena.hit_switch((global_position + end) * 0.5, 0.2 + step.length() * 0.5):
+		_expire()
+		return
 	if wall:
 		_touch_wall(wall)
 		return
@@ -172,7 +177,7 @@ func _strike(f: Fighter, at: Vector3, limb: int) -> bool:
 	var k: float = def.knock
 	var verdict := f.take_hit({"from": shooter, "damage": def.damage * (shooter.power if shooter else 1.0),
 		"knock": Vector2(dir.x * k, dir.y * k + k * 0.35), "launch": kind in ["glove", "saw", "banana"],
-		"pos": at, "limb": limb, "kind": "shot", "sfx": {"glove": "bat", "saw": "fish", "banana": "slip"}.get(kind, "punch2")})
+		"pos": at, "limb": limb, "kind": "shot", "sfx": {"glove": "bat", "saw": "fish", "banana": "slip"}.get(kind, "hit_body")})
 	if verdict == "parry":
 		# Send it back where it came from.
 		team = f.team
@@ -191,7 +196,12 @@ func _strike(f: Fighter, at: Vector3, limb: int) -> bool:
 func _touch_wall(wall: Dictionary) -> void:
 	var n: Vector3 = wall.normal
 	n.z = 0
+	var arena: Arena = Fx.stage.arena
 	var body := wall.collider as RigidBody3D
+	if body and body.collision_layer & Layers.PROP:
+		arena.hurt_box(body, def.damage, shooter)
+	if wall.collider.has_meta("part"):
+		arena.hurt_part(wall.collider.get_meta("part"), def.damage * (1.0 if kind == "bullet" else 1.6), wall.position, vel.normalized() * 8.0)
 	if body:
 		body.sleeping = false
 		body.linear_velocity += vel.normalized() * def.knock * 0.4
@@ -218,8 +228,23 @@ func _touch_wall(wall: Dictionary) -> void:
 				Fx.burst(wall.position, Color(1, 0.8, 0.3), 6, 8.0, 0.05, n, 60.0)
 			global_position = wall.position + n * 0.12
 		_:
-			Fx.burst(wall.position, Color(1, 0.85, 0.5), 4, 6.0, 0.05, n, 50.0, 0.25)
+			_dent(wall, n)
 			queue_free()
+
+
+## A bullet's end: sparks off metal, splinters off wood, chips off stone.
+func _dent(wall: Dictionary, n: Vector3) -> void:
+	var stuff := "wood" if wall.collider is RigidBody3D else "stone"
+	stuff = wall.collider.get_meta("stuff", stuff)
+	if wall.collider.has_meta("barrel"):
+		stuff = "metal"
+	Fx.burst(wall.position, Color(1, 0.85, 0.5) if stuff == "metal" else Color(1, 0.95, 0.85), 5, 9.0, 0.045, n, 50.0, 0.22)
+	if stuff != "metal":
+		Fx.burst(wall.position, Color(Fx.stage.arena.scenery.tint(stuff), 0.7), 4, 3.0, 0.11, n, 50.0, 0.4, 4.0, true)
+	if stuff == "metal" and randf() < 0.3:
+		Sound.play("ricochet", -10.0, 0.12, 1.0, wall.position.x)
+	else:
+		Sound.play({"metal": "hit_metal", "wood": "hit_wood", "candy": "hit_wood", "paper": "hit_wood"}.get(stuff, "hit_stone"), -11.0, 0.1, 1.0, wall.position.x)
 
 
 func _blow_up() -> void:

@@ -98,7 +98,6 @@ func _trip(i: int, a: Fighter, b: Fighter, dt: float) -> void:
 		f.take_hit({"from": a if a.velocity().length() > b.velocity().length() else b, "damage": 16.0,
 			"knock": Vector2(clampf(rel.x, -9, 9), 10.0), "launch": true, "pos": near, "kind": "blast", "sfx": "bat"})
 		fight.score += 50 * _streak
-		Fx.word(near, "CLOTHESLINE!" if _streak < 2 else "CLOTHESLINE x%d!" % _streak, Color(1, 0.9, 0.3), 1.0 + minf(0.8, _streak * 0.2))
 
 
 func on_wave(n: int) -> void:

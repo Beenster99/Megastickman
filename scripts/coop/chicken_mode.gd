@@ -49,7 +49,6 @@ func _lay_egg() -> void:
 	var id := "heal" if roll < 0.18 else ("mega" if roll < 0.25 else Weapons.random_id())
 	fight.drop_item(id, at, Vector2(-bird.face * randf_range(2, 5), 9.0))
 	Fx.burst(at, Color(1, 0.98, 0.9), 14, 6.0, 0.13)
-	Fx.word(at, "PLOP!", Color(1, 0.9, 0.5), 0.8)
 	Sound.play("cluck", 0.0, 0.2)
 	Sound.play("squish", -4.0)
 

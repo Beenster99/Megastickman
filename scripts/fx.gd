@@ -10,6 +10,8 @@ var _slow_until := 0
 var _slow_scale := 1.0
 var _meshes := {}
 var _mats := {}
+var _star: ArrayMesh
+var _lights := 0
 
 
 func _process(dt: float) -> void:
@@ -97,7 +99,9 @@ func burst(pos: Vector3, color: Color, count := 12, speed := 7.0, size := 0.09,
 	stage.add_child(p)
 	p.global_position = pos
 	p.emitting = true
-	get_tree().create_timer(life + 0.4).timeout.connect(p.queue_free)
+	get_tree().create_timer(life + 0.4).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free())
 
 
 ## A flash that swells and fades: impacts, muzzle flashes, explosions.
@@ -128,29 +132,150 @@ func flash(pos: Vector3, color: Color, radius: float, time := 0.12) -> void:
 	tw.chain().tween_callback(m.queue_free)
 
 
-## A small note that drifts up, for the co-op modes.
-func word(pos: Vector3, text: String, color: Color, size := 1.0) -> void:
-	Net.share(["word", pos, text, color, size])
+## Fire, light and smoke at the end of a barrel.
+func muzzle(pos: Vector3, angle: float, size: float, tint: Color, who := 0) -> void:
+	Net.share(["muzzle", pos, angle, size, tint, who])
 	if not is_instance_valid(stage):
 		return
-	var l := Label3D.new()
-	l.text = text
-	l.font = font
-	l.font_size = 128
-	l.outline_size = 0
-	l.pixel_size = 0.0034 * minf(size, 1.4)
-	l.modulate = color
-	l.outline_modulate = Color(0.06, 0.04, 0.1)
-	l.no_depth_test = true
-	l.render_priority = 10
-	l.outline_render_priority = 9
-	l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	stage.add_child(l)
-	l.global_position = pos + Vector3(randf_range(-0.3, 0.3), 0.6, 1.2)
-	var tw := l.create_tween()
-	tw.tween_property(l, "global_position:y", l.global_position.y + 0.8, 0.9)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.35).set_ease(Tween.EASE_IN)
-	tw.tween_callback(l.queue_free)
+	if stage is Fight and stage.remote:
+		for f: Fighter in stage.fighters:
+			if f.net_id == who:
+				f.kick_back()
+	if size <= 0.0:
+		return
+	var dir := Vector3(cos(angle), sin(angle), 0)
+	var n := Node3D.new()
+	n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	stage.add_child(n)
+	n.global_position = Vector3(pos.x, pos.y, 0.35)
+	n.rotation.z = angle
+	n.scale = Vector3.ONE * size * randf_range(0.85, 1.2)
+	for i in 2:
+		var m := MeshInstance3D.new()
+		m.mesh = _flash_mesh()
+		m.material_override = flat(tint if i == 0 else Color(1, 1, 0.92), 0.9)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.scale = Vector3(1, [1, -1].pick_random(), 1) * (1.0 if i == 0 else 0.55)
+		m.position.z = i * 0.05
+		m.rotation.z = randf_range(-0.08, 0.08)
+		n.add_child(m)
+	if _lights < 6:
+		_lights += 1
+		var l := OmniLight3D.new()
+		l.light_color = tint
+		l.light_energy = 3.5
+		l.omni_range = 4.0 + size * 2.5
+		l.position = Vector3(0.3, 0, 1.2)
+		n.add_child(l)
+		n.tree_exited.connect(func() -> void: _lights -= 1)
+	var tw := n.create_tween()
+	tw.tween_interval(0.035)
+	tw.tween_property(n, "scale", n.scale * Vector3(0.5, 0.15, 1), 0.035)
+	tw.tween_callback(n.queue_free)
+	_puff(n.global_position + dir * 0.35 * size, dir, size)
+
+
+## A star of flame that reaches forward.
+func _flash_mesh() -> ArrayMesh:
+	if _star:
+		return _star
+	var rim := [Vector2(-0.12, 0.0), Vector2(0.0, 0.12), Vector2(0.1, 0.52), Vector2(0.26, 0.16), Vector2(0.62, 0.34), Vector2(0.6, 0.1),
+		Vector2(1.35, 0.0), Vector2(0.62, -0.12), Vector2(0.7, -0.4), Vector2(0.28, -0.15), Vector2(0.06, -0.46), Vector2(0.0, -0.12)]
+	var verts := PackedVector3Array()
+	for i in rim.size():
+		var a: Vector2 = rim[i]
+		var b: Vector2 = rim[(i + 1) % rim.size()]
+		verts.append_array([Vector3(0.18, 0, 0), Vector3(b.x, b.y, 0), Vector3(a.x, a.y, 0)])
+		verts.append_array([Vector3(0.18, 0, 0), Vector3(a.x, a.y, 0), Vector3(b.x, b.y, 0)])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	_star = ArrayMesh.new()
+	_star.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _star
+
+
+func _puff(pos: Vector3, dir: Vector3, size: float) -> void:
+	Net.hold_fx()
+	burst(pos, Color(0.72, 0.72, 0.76, 0.35), 2 + int(size * 2.0), 2.6, 0.13 * size, dir, 22.0, 0.55, -1.5, true)
+	burst(pos, Color(1, 0.8, 0.35), 2 + int(size * 3.0), 13.0, 0.035, dir, 16.0, 0.14, 0.0)
+	Net.free_fx()
+
+
+## An empty cartridge hopping out of the side of a gun.
+func shell(pos: Vector3, back: float, kind: String) -> void:
+	Net.share(["shell", pos, back, kind])
+	Net.hold_fx()
+	var p := _throw_bits(Vector3(pos.x, pos.y, 0.3), Vector3(0.11, 0.04, 0.04) if kind == "brass" else Vector3(0.14, 0.065, 0.065),
+		Color(1, 0.76, 0.3) if kind == "brass" else Color(0.85, 0.16, 0.12), 1, 5.0, Vector3(back * 0.6, 1, 0).normalized(), 14.0, 0.9)
+	if p:
+		p.scale_amount_curve = null
+	Net.free_fx()
+	get_tree().create_timer(0.38).timeout.connect(func() -> void:
+		Net.hold_fx()
+		Sound.play("casing", -17.0 if kind == "brass" else -12.0, 0.12, 1.0 if kind == "brass" else 0.6, pos.x)
+		Net.free_fx())
+
+
+## Pieces of something that broke: "wood", "glass", "stone", "metal", "ice", "paper" or "candy".
+func debris(pos: Vector3, stuff: String, area: Vector2, tint: Color, push := Vector3.ZERO) -> void:
+	Net.share(["debris", pos, stuff, area, tint, push])
+	Net.hold_fx()
+	var shape: Vector3 = {"wood": Vector3(0.62, 0.11, 0.1), "glass": Vector3(0.24, 0.3, 0.02), "stone": Vector3(0.32, 0.26, 0.26), "metal": Vector3(0.4, 0.24, 0.04),
+		"ice": Vector3(0.3, 0.26, 0.2), "paper": Vector3(0.34, 0.26, 0.01), "candy": Vector3(0.28, 0.24, 0.24)}.get(stuff, Vector3.ONE * 0.25)
+	var many := clampi(int(area.x * area.y * 3.0) + 8, 8, 34)
+	for k in 2:
+		var p := _throw_bits(pos, shape * (1.0 if k == 0 else 0.5), tint.lightened(0.12 * k), many if k == 0 else many, 7.0 + k * 3.0,
+			(Vector3.UP * 0.7 + push * 0.12).normalized(), 75.0, 1.4 if stuff != "paper" else 2.2)
+		if p:
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			p.emission_box_extents = Vector3(area.x * 0.5, area.y * 0.5, 0.5)
+			if stuff == "paper":
+				p.gravity = Vector3(0, -5, 0)
+	burst(pos, Color(tint.lightened(0.4), 0.4), 8, 3.0, 0.3, Vector3.UP, 180.0, 0.8, -0.5, true)
+	Net.free_fx()
+
+
+func _throw_bits(pos: Vector3, shape: Vector3, tint: Color, many: int, speed: float, dir: Vector3, spread: float, life: float) -> CPUParticles3D:
+	if not is_instance_valid(stage):
+		return null
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = many
+	p.lifetime = life
+	var key := "bit%s%s" % [tint.to_html(), shape]
+	if not _meshes.has(key):
+		var m := BoxMesh.new()
+		m.size = shape
+		m.material = Toon.make(tint, 0.0, 0.0)
+		_meshes[key] = m
+	p.mesh = _meshes[key]
+	p.direction = dir
+	p.spread = spread
+	p.flatness = 0.7
+	p.gravity = Vector3(0, -24, 0)
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	p.particle_flag_rotate_y = false
+	p.angle_min = -180.0
+	p.angle_max = 180.0
+	p.angular_velocity_min = -900.0
+	p.angular_velocity_max = 900.0
+	var c := Curve.new()
+	c.add_point(Vector2(0, 1))
+	c.add_point(Vector2(0.75, 1))
+	c.add_point(Vector2(1, 0))
+	p.scale_amount_curve = c
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stage.add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(life + 0.4).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free())
+	return p
 
 
 func impact(pos: Vector3, power: float, color: Color) -> void:
@@ -191,7 +316,10 @@ func explode(pos: Vector3, radius: float, damage: float, source: Fighter, force 
 	burst(pos, Color(0.25, 0.22, 0.3), 18, 9.0, 0.28, Vector3.UP, 180.0, 0.9, -2.0, true)
 	add_shake(0.9)
 	slow(0.05, 0.1)
-	Sound.play("boom", 1.0)
+	burst(pos, Color(0.35, 0.33, 0.38, 0.5), 14, 5.0, 0.5, Vector3.UP, 180.0, 1.5, -2.5, true)
+	Sound.play("boom", 1.0, 0.06, 1.0, pos.x)
+	if stage is Fight and stage.arena:
+		stage.arena.shake_apart(pos, radius, damage, source)
 	for f: Fighter in get_tree().get_nodes_in_group("fighters"):
 		var d := f.center() - pos
 		d.z = 0
@@ -203,7 +331,7 @@ func explode(pos: Vector3, radius: float, damage: float, source: Fighter, force 
 				"launch": true, "pos": f.center(), "kind": "blast", "quiet": true})
 	for b: RigidBody3D in get_tree().get_nodes_in_group("props"):
 		var d := b.global_position - pos
-		if d.length() < radius * 1.3:
+		if d.length() < radius * 1.3 and not b.freeze:
 			b.sleeping = false
 			b.linear_velocity += (d.normalized() + Vector3(0, 0.4, 0)) * force * 0.7
 			b.angular_velocity.z += randf_range(-9, 9)

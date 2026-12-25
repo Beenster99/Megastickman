@@ -104,7 +104,6 @@ func _bank(by: Fighter, at: Vector3) -> void:
 		return
 	got += 1
 	fight.score += 500
-	Fx.word(at, "KA-CHING!", Color(1, 0.9, 0.3), 1.2)
 	Fx.burst(at, Color(0.4, 0.95, 0.45), 18, 9.0, 0.16, Vector3.UP, 70.0, 1.0, 12.0)
 	Sound.play("bell", -4.0, 0.03, 1.6)
 	if is_instance_valid(by):

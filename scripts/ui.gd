@@ -681,6 +681,20 @@ func _life_line(p: Vector2, f: Fighter) -> void:
 	draw_rect(Rect2(p - Vector2(28, 3), Vector2(56 * f.hp / f.max_hp, 6)), f.color)
 
 
+## What is left in the gun: a little row of cartridges, or a bar for the big magazines.
+func _draw_rounds(p: Vector2, f: Fighter) -> void:
+	var full: int = Weapons.DEFS[f.weapon].ammo
+	var low := f.ammo <= maxi(1, full / 5)
+	var tint := Color(1, 0.35, 0.3) if low and fmod(_age, 0.3) < 0.2 else Color(1, 0.88, 0.5)
+	if full > 16:
+		draw_rect(Rect2(p - Vector2(25, 3), Vector2(50, 5)), Color(INK, 0.6))
+		draw_rect(Rect2(p - Vector2(25, 3), Vector2(50.0 * f.ammo / full, 5)), tint)
+		return
+	for i in full:
+		var x := p.x + (i - (full - 1) * 0.5) * 5.5
+		draw_rect(Rect2(x - 1.5, p.y - 4, 3, 8), tint if i < f.ammo else Color(INK, 0.55))
+
+
 func _draw_hud() -> void:
 	if fight.remote and (not fight.arena or fight.replica.silence() > 1.5):
 		_write(Vector2(size.x * 0.5, size.y * 0.5), "Waiting for the host", 40, PAPER)
@@ -706,21 +720,23 @@ func _draw_hud() -> void:
 				# Who is who, for the first few seconds or when off screen.
 				var q := p.clamp(Vector2(50, 60), size - Vector2(50, 60))
 				draw_colored_polygon([q + Vector2(-9, -12), q + Vector2(9, -12), q], f.color)
-				_write(q + Vector2(0, -20), f.title, 24, f.color, null, HORIZONTAL_ALIGNMENT_CENTER, 0.0)
 			if _lag_hp.get(f, f.hp) != f.hp:
 				_hurt_at[f] = _age
 			_lag_hp[f] = f.hp
 			var fresh: float = _age - _hurt_at.get(f, -9.0)
 			if fight.mode == "coop" or (fresh < 1.4 and fresh >= 0.0):
 				_life_line(p, f)
-			if f.weapon != "" and f.weapon != "loot" and human and f.ammo <= 3:
-				_write(p + Vector2(0, 30), str(f.ammo), 22, PAPER, null, HORIZONTAL_ALIGNMENT_CENTER, 0.0)
+			if human and f.weapon != "" and f.weapon != "loot":
+				_draw_rounds(p - Vector2(0, 13), f)
 		elif not f.alive() and fight.mode == "coop":
 			var k := fight.revive_progress(f)
-			_write(p, "HOLD GRAB TO REVIVE", 24, Color(1, 1, 1, 0.9))
-			draw_arc(p + Vector2(0, 30), 17, 0, TAU, 32, INK, 10, true)
+			var beat := 1.0 + 0.12 * sin(_age * 7.0)
+			draw_circle(p + Vector2(0, 30), 17, Color(INK, 0.8))
+			draw_rect(Rect2(p + Vector2(-9, 30 - 3) * Vector2(beat, 1), Vector2(18 * beat, 6)), Color(1, 0.35, 0.4))
+			draw_rect(Rect2(p + Vector2(-3, 30 - 9 * beat), Vector2(6, 18 * beat)), Color(1, 0.35, 0.4))
+			draw_arc(p + Vector2(0, 30), 20, 0, TAU, 32, INK, 8, true)
 			if k > 0.0:
-				draw_arc(p + Vector2(0, 30), 17, -PI * 0.5, -PI * 0.5 + TAU * k, 32, Color(0.4, 1, 0.5), 7, true)
+				draw_arc(p + Vector2(0, 30), 20, -PI * 0.5, -PI * 0.5 + TAU * k, 32, Color(0.4, 1, 0.5), 7, true)
 	if fight.mode == "coop":
 		_write(Vector2(50, 78), fight.hud_left, 58, PAPER, _big, HORIZONTAL_ALIGNMENT_LEFT)
 		_write(Vector2(size.x - 50, 78), "%d" % fight.score, 58, GOLD, _big, HORIZONTAL_ALIGNMENT_RIGHT)

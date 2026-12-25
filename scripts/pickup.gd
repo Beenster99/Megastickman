@@ -53,14 +53,11 @@ func _orb(id: String) -> void:
 		Weapons.box(self, Vector3(0.13, 0.4, 0.13), Color(0.95, 0.15, 0.25), Vector3(0, 0, 0.3))
 	else:
 		Weapons.ball(self, 0.4, Color(1, 0.25, 0.85), Vector3.ZERO, Vector3.ONE, 0.6)
-		var l := Label3D.new()
-		l.text = "M"
-		l.font = Fx.font
-		l.font_size = 128
-		l.outline_size = 24
-		l.pixel_size = 0.005
-		l.position.z = 0.45
-		add_child(l)
+		# A little strong man inside, arms up.
+		var pale := Color(1, 0.95, 1)
+		Weapons.ball(self, 0.09, pale, Vector3(0, 0.17, 0.4))
+		for l: Array in [[Vector3(0, -0.02, 0.4), 0.2, 0.0], [Vector3(-0.13, 0.08, 0.4), 0.2, 50.0], [Vector3(0.13, 0.08, 0.4), 0.2, -50.0], [Vector3(-0.07, -0.18, 0.4), 0.18, -25.0], [Vector3(0.07, -0.18, 0.4), 0.18, 25.0]]:
+			Weapons.box(self, Vector3(0.055, l[1], 0.05), pale, l[0], Vector3(0, 0, l[2]))
 
 
 func _parachute() -> void:

@@ -67,6 +67,8 @@ var _cam_at := Vector3(0, 7.8, 40)
 var _elapsed := 0.0
 var _next_id := 0
 var _ropes: Array[MeshInstance3D] = []
+var _sun: DirectionalLight3D
+var _env: Environment
 
 
 func _ready() -> void:
@@ -76,6 +78,7 @@ func _ready() -> void:
 	wins.fill(0)
 	camera = Camera3D.new()
 	camera.fov = 34.0
+	camera.near = 1.0
 	camera.far = 220.0
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(camera)
@@ -88,6 +91,7 @@ func _ready() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_opacity = 0.55
 	add_child(sun)
+	_sun = sun
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -100,6 +104,7 @@ func _ready() -> void:
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.15
 	we.environment = env
+	_env = env
 	add_child(we)
 	if remote:
 		replica = Replica.new()
@@ -160,6 +165,8 @@ func build_arena(id: String) -> void:
 	if Net.sharing and mode != "demo":
 		Net.tell_arena(epoch, id)
 	add_child(arena)
+	arena.scenery.light(_sun, _env)
+	Sound.ambience(id if Arena.ARENAS.has(id) else {"lava": "lava", "day": "cranes", "space": "moon"}.get(arena.def.theme, id.get_slice(":", 1)), arena.def.get("echo", 0.05))
 	wipe = 1.0
 	_drop_wait = 2.5
 
@@ -421,7 +428,6 @@ func _tick_revives(dt: float) -> void:
 			if _reviving[d] >= 1.0:
 				_reviving.erase(d)
 				d.revive(0.45)
-				Fx.word(d.center(), "BACK UP!", Color(0.5, 1, 0.6), 1.0)
 		else:
 			_reviving[d] = maxf(0.0, _reviving.get(d, 0.0) - dt)
 
@@ -559,7 +565,6 @@ func _physics_process(dt: float) -> void:
 					f.invincible = 0.0
 					f._lose_hp(30.0, null)
 					f.respawn(rules.way_back())
-					Fx.word(f.center(), "-30", Color(1, 0.4, 0.4), 1.0)
 					continue
 				Fx.burst(Vector3(clampf(c.x, -b_edge(), b_edge()), maxf(c.y, b[2]), 0), f.color, 24, 16.0, 0.25, Vector3.UP, 35.0, 0.9, 14.0, true)
 				f.die()
@@ -645,7 +650,7 @@ func _aim_camera(dt: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var jolt := Vector3(sin(t * 61.0) + sin(t * 97.0), sin(t * 71.0) + sin(t * 113.0), 0) * s * 0.5
 	camera.position = _cam_at + Vector3(0, dist_lift(), 0) + jolt
-	arena.follow(camera.position.y)
+	arena.follow(camera.position)
 	camera.rotation = Vector3(-0.05, 0, sin(t * 83.0) * s * 0.018)
 
 
