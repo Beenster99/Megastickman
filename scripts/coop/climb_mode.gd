@@ -76,11 +76,13 @@ func tick(dt: float) -> void:
 			fight.drop_item("heal", Vector3(randf_range(-3, 3), rest + 4.0, 0))
 			fight.drop_item(Weapons.random_id(), Vector3(randf_range(-3, 3), rest + 5.0, 0))
 	_wait -= dt
-	if _wait <= 0.0 and fight.standing(false) < 1 + level + fight.players.size() / 2 and y < top() - 8.0:
-		_wait = maxf(2.0, 5.5 - level)
-		var kinds: Array[String] = ["thug", "thug", "ninja"]
+	if _wait <= 0.0 and fight.standing(false) < 1 + level * 2 + fight.players.size() and y < top() - 8.0:
+		_wait = maxf(2.5, 5.5 - level)
+		var kinds: Array[String] = ["thug", "runt", "ninja"]
 		if level > 1: kinds.append("gunner")
-		fight.spawn_enemy(kinds.pick_random(), level * 2, Vector3(randf_range(-5, 5), y + 9.0, 0))
+		var kind: String = kinds.pick_random()
+		for i in 3 if kind == "runt" else 1:
+			fight.spawn_enemy(kind, level * 2, Vector3(randf_range(-5, 5), y + 9.0 + i, 0))
 	_check_top()
 
 

@@ -17,6 +17,8 @@ var _lengths: Array[float] = []
 var _next_shot := 0.0
 var _shot_no := 0
 var _worst := 0.0
+var _wave := 0
+var _wave_at := 0.0
 var stats := {"deaths": 0, "falls": 0, "hits": 0, "rounds": 0, "verdicts": {}}
 
 
@@ -162,6 +164,18 @@ func _physics_process(dt: float) -> void:
 				_worst = stretch
 				if stretch > 1.2:
 					print("STRETCH %.2f limb %d state %d t %.2f" % [stretch, i, f.state, _t])
+	if opt.has("immortal"):
+		for f in fight.players:
+			f.hp = f.max_hp
+	if opt.has("foes") and fight.live and fight.rules:
+		# A steady crowd, for timing.
+		fight.rules._to_spawn.clear()
+		if fight.standing(false) < int(opt.foes):
+			fight.spawn_enemy(["thug", "ninja", "gunner", "bruiser"].pick_random(), 5)
+	if fight.wave != _wave:
+		print("WAVE %d after %.1f s" % [fight.wave, _t - _wave_at])
+		_wave = fight.wave
+		_wave_at = _t
 	if fight.round_no != _round:
 		_round = fight.round_no
 		_lengths.append(snappedf(_round_len, 0.1))

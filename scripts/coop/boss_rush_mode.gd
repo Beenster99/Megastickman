@@ -107,8 +107,8 @@ func _grow(b: Fighter) -> void:
 	Fx.flash(b.center(), Color(1, 0.4, 0.3, 0.9), 3.0, 0.3)
 	Fx.slow(0.3, 0.2)
 	Sound.play("mega")
-	for i in 1 + fight.players.size() / 2:
-		fight.spawn_enemy("thug", 3)
+	for i in 3 + fight.players.size():
+		enter("runt" if i % 3 else "thug", 3, ["ledge", "rope", ""].pick_random())
 
 
 func turns() -> int:

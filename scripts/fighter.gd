@@ -26,6 +26,9 @@ const HEAD_R := 0.185
 ## for a fighter facing right. Torso-relative limits for shoulders are wide.
 const LIMITS := [[0, 0], [-40, 40], [-170, 170], [0, 145], [-170, 170], [0, 145],
 	[-45, 125], [-140, 0], [-45, 125], [-140, 0]]
+## How stiff and how damped the spring of each limb is.
+const SPRING := [4.5, 3.4, 3.6, 3.2, 3.6, 3.2, 6.5, 6.5, 6.5, 6.5]
+const DAMPING := [0.5, 0.2, 0.26, 0.22, 0.26, 0.22, 0.5, 0.5, 0.5, 0.5]
 
 var index := 0
 var title := "P1"
@@ -67,6 +70,8 @@ var _shape: CollisionShape3D
 var _joints: Array[Joint3D] = []
 var _muscle := PackedFloat32Array()
 var _pose := Pose.guard()
+## The angle of every limb in the pose that _solve() last worked out.
+var _angles := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 var _own: Array[RID] = []
 var _weapon_node: Node3D
 var _phase := 0.0
@@ -385,6 +390,7 @@ func _solve() -> Array[Transform3D]:
 	for i in 10:
 		var a := deg_to_rad(_pose[i] + (_lean if i < 2 else _lean * 0.35 if i < 6 else 0.0))
 		var theta := (-a if i < 2 else a) * face + spin
+		_angles[i] = theta
 		var basis_z := Basis(Vector3.BACK, theta)
 		var up := basis_z.y
 		var root := hip
@@ -412,29 +418,34 @@ func _drive(dt: float) -> void:
 	var strike := -1
 	if state == ATTACK:
 		strike = _move.part
+	var tense := state in [HOLD, DODGE, HANG, CLAMBER, SWING]
+	var armed := weapon != ""
 	for i in 10:
 		var m := _muscle[i]
 		if m <= 0.0:
 			continue
 		var b := limbs[i]
-		var hz: float = [4.5, 3.4, 3.6, 3.2, 3.6, 3.2, 6.5, 6.5, 6.5, 6.5][i]
-		var damp: float = [0.5, 0.2, 0.26, 0.22, 0.26, 0.22, 0.5, 0.5, 0.5, 0.5][i]
+		var hz: float = SPRING[i]
+		var damp: float = DAMPING[i]
 		var carry := 0.02
 		if i == 0:
 			carry = 0.42
 		elif i >= 6:
 			carry = 0.16 if on_floor else 0.05
-		if i == strike or i == PARENTS[maxi(0, strike)] and strike > 0 or (weapon != "" and i in [2, 3]) or state in [HOLD, DODGE, HANG, CLAMBER, SWING]:
+		if i == strike or i == PARENTS[maxi(0, strike)] and strike > 0 or (armed and (i == 2 or i == 3)) or tense:
 			hz = 15.0
 			damp = 0.8
 			carry = maxf(carry, 0.35)
-		var want := (targets[i].origin - b.global_position) * (0.6 / dt)
+		var now := b.global_transform
+		var want := (targets[i].origin - now.origin) * (0.6 / dt)
 		want.z = 0
 		b.linear_velocity = b.linear_velocity.lerp(want.limit_length(60.0), carry * m)
 		var w := TAU * hz
-		var err := wrapf(targets[i].basis.get_euler().z - b.global_rotation.z, -PI, PI)
-		var push := (err * w * w - b.angular_velocity.z * 2.0 * damp * w) * dt
-		b.angular_velocity.z = clampf(b.angular_velocity.z + push * m, -45.0, 45.0)
+		var err := wrapf(_angles[i] - atan2(now.basis.x.y, now.basis.x.x), -PI, PI)
+		var turn := b.angular_velocity
+		var push := (err * w * w - turn.z * 2.0 * damp * w) * dt
+		turn.z = clampf(turn.z + push * m, -45.0, 45.0)
+		b.angular_velocity = turn
 
 
 ## Joint limits for limp bodies, as a soft push back into range.

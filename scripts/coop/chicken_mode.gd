@@ -58,12 +58,10 @@ func bias(_by: Fighter, target: Fighter) -> float:
 
 
 func line_up(n: int) -> Array[String]:
-	var pool: Array[String] = ["fox", "fox", "fox"]
-	if n >= 3: pool.append_array(["vixen", "vixen"])
-	if n >= 5: pool.append("bigfox")
-	var out: Array[String] = []
-	for i in 2 + n + (fight.players.size() - 1) * 2:
-		out.append(pool.pick_random())
+	var who := ["fox", "fox", "cub", "cub", "cub"]
+	if n >= 3: who.append_array(["vixen", "vixen"])
+	if n >= 5: who.append("bigfox")
+	var out := shop(who, budget(n) * 0.85, n)
 	if n == WAVES:
 		out.push_front("bigfox")
 		out.push_front("bigfox")
