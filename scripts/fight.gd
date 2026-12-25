@@ -4,8 +4,10 @@ extends Node3D
 
 signal finished(result: Dictionary)
 
-## The most bad guys on their feet at once. More would not fit in one network packet.
+## The most bad guys on their feet at once, and the most fighters of any sort,
+## knocked out ones included. More would not fit in one network packet.
 const MAX_FOES := 16
+const MAX_BODIES := 24
 const COLORS := [Color(1, 0.76, 0.2), Color(0.32, 0.66, 1), Color(1, 0.34, 0.28), Color(0.45, 0.88, 0.36)]
 const BOT_NAMES := ["Noodle", "Sir Flops", "Twiggy", "Bendy Wendy", "Limbs McGee", "Captain Wobble", "Knees", "Spaghetti Steve"]
 ## What bad guys bring along, picked at random.
@@ -16,7 +18,7 @@ const ENEMIES := {
 	"ninja": {"name": "Ninja", "points": 150, "hp": 36.0, "speed": 1.08, "power": 0.65, "skill": 0.55, "style": "kicker", "color": Color(0.42, 0.28, 0.6), "accessory": "ninja"},
 	"gunner": {"name": "Gunner", "points": 150, "hp": 38.0, "speed": 0.75, "power": 0.55, "skill": 0.25, "style": "brawler", "color": Color(0.55, 0.62, 0.35), "accessory": "helmet"},
 	"bruiser": {"name": "Bruiser", "points": 300, "hp": 115.0, "speed": 0.62, "power": 0.8, "skill": 0.35, "style": "grappler", "color": Color(0.62, 0.25, 0.25), "accessory": "band", "size": 1.38},
-	"runt": {"name": "Runt", "points": 50, "hp": 15.0, "speed": 0.95, "power": 0.4, "skill": 0.1, "style": "brawler", "color": Color(0.78, 0.74, 0.6), "accessory": "", "size": 0.8},
+	"runt": {"name": "Runt", "points": 50, "hp": 15.0, "speed": 0.95, "power": 0.4, "skill": 0.1, "style": "brawler", "color": Color(0.94, 0.92, 0.85), "accessory": "", "size": 0.8},
 	"batter": {"name": "Batter", "points": 150, "hp": 46.0, "speed": 0.82, "power": 0.6, "skill": 0.3, "style": "brawler", "color": Color(0.75, 0.45, 0.25), "accessory": "band"},
 	"sniper": {"name": "Sniper", "points": 200, "hp": 30.0, "speed": 0.7, "power": 0.42, "skill": 0.3, "style": "sniper", "color": Color(0.3, 0.45, 0.42), "accessory": "helmet"},
 	"cub": {"name": "Fox Cub", "points": 50, "hp": 15.0, "speed": 1.0, "power": 0.35, "skill": 0.1, "style": "brawler", "color": Color(1, 0.6, 0.25), "accessory": "fox", "size": 0.78},

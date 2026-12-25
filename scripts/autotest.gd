@@ -18,6 +18,9 @@ var _next_shot := 0.0
 var _shot_no := 0
 var _worst := 0.0
 var _wave := 0
+var _packer := Replica.new()
+var _picture := 0
+var _most := 0
 var _story := {}
 var _wave_at := 0.0
 var stats := {"deaths": 0, "falls": 0, "hits": 0, "rounds": 0, "verdicts": {}}
@@ -202,6 +205,9 @@ func _physics_process(dt: float) -> void:
 		_round = fight.round_no
 		_lengths.append(snappedf(_round_len, 0.1))
 	_round_len = fight.round_time
+	if fight.arena and Engine.get_physics_frames() % 30 == 0:
+		_picture = maxi(_picture, _packer.pack(fight, 1, 0.0).size())
+		_most = maxi(_most, fight.standing(false))
 	if fmod(_t, 5.0) < dt:
 		print("t=%.0f %s round=%d wave=%d alive=%d stats=%s stretch=%.2f fps=%d phys=%.2fms nodes=%d" % [_t, fight.arena.id, fight.round_no, fight.wave,
 			fight.fighters.filter(func(f: Fighter) -> bool: return f.alive()).size(), stats, _worst, Engine.get_frames_per_second(),
@@ -216,7 +222,7 @@ func _physics_process(dt: float) -> void:
 				print("    %.2f %s st=%d (%.1f, %.1f) v=(%.1f, %.1f) hp=%d floor=%s move=%s %s" % [_t, f.title, f.state, f.center().x, f.center().y - 0.95,
 					f.velocity().x, f.velocity().y, f.hp, f.on_floor, f.ctl.move, f.weapon])
 	if _t > float(opt.seconds):
-		print("DONE ", stats, " rounds ", _lengths, " coop ", opt.coop, " ", main.fight.hud_left, " over ", main.fight.over, " wave ", main.fight.wave, " score ", main.fight.score)
+		print("DONE ", stats, " rounds ", _lengths, " coop ", opt.coop, " ", main.fight.hud_left, " over ", main.fight.over, " wave ", main.fight.wave, " score ", main.fight.score, " most foes ", _most, " biggest picture ", _picture, " bytes")
 		get_tree().quit()
 
 

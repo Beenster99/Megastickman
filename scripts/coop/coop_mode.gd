@@ -164,7 +164,7 @@ func tick_waves(dt: float) -> void:
 	_spawn_wait -= dt
 	var foes := fight.standing(false)
 	_chase_stragglers(dt)
-	if not _to_spawn.is_empty() and _spawn_wait <= 0.0 and foes < room():
+	if not _to_spawn.is_empty() and _spawn_wait <= 0.0 and foes < room() and fight.fighters.size() < Fight.MAX_BODIES:
 		# They come in gangs, by the same way, one hard on the heels of another.
 		if _gang <= 0:
 			_gang = randi_range(2, 5)
