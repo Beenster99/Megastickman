@@ -5,7 +5,7 @@ const SAVE := "user://settings.cfg"
 
 var fight: Fight
 var ui: Ui
-var settings := {"music": 8, "sfx": 9, "fullscreen": true, "player_name": "",
+var settings := {"music": 8, "sfx": 9, "fullscreen": true, "player_name": "", "levels": "numbered", "next_level": 1,
 	"best_survival": 0, "best_chicken": 0, "best_climb": 0, "best_chained": 0, "best_heist": 0, "best_bossrush": 0}
 var last_setup := {}
 
@@ -61,6 +61,9 @@ func start_fight(mode: String, roster: Array, target_wins := 5, coop := "surviva
 	fight.roster = roster
 	fight.coop = coop
 	fight.target_wins = target_wins
+	fight.levels = settings.levels if mode != "demo" else "mix"
+	fight.level_no = settings.next_level
+	fight.level_started.connect(func(n: int) -> void: settings.next_level = n)
 	fight.finished.connect(_on_finished)
 	if Net.is_host() and mode != "demo":
 		Net.begin_match(fight)
@@ -103,6 +106,10 @@ func _on_finished(result: Dictionary) -> void:
 		var key := "best_" + str(result.coop)
 		result.record = result.score > settings[key]
 		settings[key] = maxi(settings[key], result.score)
+		save()
+	if not fight.remote and fight.arena.id.begins_with("level:") and fight.levels == "numbered":
+		# The next game carries on from here.
+		settings.next_level = settings.next_level % Generator.COUNT + 1
 		save()
 	ui.result = result
 	HumanBrain.asleep = false

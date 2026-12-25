@@ -32,6 +32,20 @@ func _ready() -> void:
 		add_child(load("res://scripts/flowtest.gd").new())
 		return
 	seed(int(opt.seed))
+	if opt.has("candidates"):
+		set_physics_process(false)
+		var span: String = opt.candidates
+		load("res://tools/pick_levels.gd").list(int(span.get_slice("-", 0)), int(span.get_slice("-", 1)), int(opt.get("each", "12")))
+		get_tree().quit()
+		return
+	if opt.has("levels"):
+		set_physics_process(false)
+		set_process(false)
+		var test: Node = load("res://scripts/leveltest.gd").new()
+		test.main = main
+		test.opt = opt
+		add_child(test)
+		return
 	var roster: Array = main._bots(int(opt.bots))
 	for r: Dictionary in roster:
 		r.skill = float(opt.skill)
@@ -39,6 +53,9 @@ func _ready() -> void:
 		for id: String in Arena.ARENAS.keys():
 			if id != opt.arena:
 				_hide_arena(id)
+	# "--level=37" starts at that numbered level, and "--from=wild" takes others.
+	main.settings.next_level = int(opt.get("level", "1"))
+	main.settings.levels = opt.get("from", "numbered")
 	main.start_fight(opt.mode, roster, 99, opt.coop)
 	if opt.wave != "0":
 		main.fight.wave = int(opt.wave) - 1
