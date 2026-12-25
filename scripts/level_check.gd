@@ -88,7 +88,7 @@ static func _pair(p: Array, q: Array) -> bool:
 
 ## A floor that slides out from under another one.
 static func _nested(p: Array, q: Array) -> bool:
-	return p[5].has("nest") and absf(p[1] - q[1]) < 0.1 and absf(p[0] - q[0]) < q[2] * 0.5
+	return p[5].has("tucked") and absf(p[1] - q[1]) < 0.1 and absf(p[0] - q[0]) < q[2] * 0.5
 
 
 static func _spawns(d: Dictionary, out: Array[String]) -> void:
@@ -114,6 +114,8 @@ static func _reach(d: Dictionary, k: float, out: Array[String]) -> void:
 		var o: Dictionary = p[5]
 		var x: float = p[0]
 		var y: float = p[1]
+		if o.has("tucked") and k < 0.5:
+			continue
 		if o.has("by"):
 			x += o.to[0] * k
 			y += o.to[1] * k

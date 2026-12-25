@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Chooses the hundred numbered levels and writes scripts/level_seeds.gd.
 
-Takes varied candidates from the generator, sends tourists through each one (scripts/leveltest.gd) and
+Takes varied candidates from the generator, sends tourists through each one (scripts/leveltour.gd) and
 replaces every level with a platform that nobody could reach. Run it again after changing the generator or
 the parts it uses. "--check" only tests the levels as they are.
 """
@@ -27,7 +27,7 @@ def parallel(calls):
 
 def tour(levels):
     """Walks the levels. Returns those where a platform was missed or too many fell."""
-    out = parallel([[f"--levels={','.join(map(str, levels[i::JOBS]))}"] for i in range(JOBS) if levels[i::JOBS]])
+    out = parallel([[f"--tour={','.join(map(str, levels[i::JOBS]))}"] for i in range(JOBS) if levels[i::JOBS]])
     seen, bad = set(), {}
     for n, text in re.findall(r"^level:(\d+) (.*)$", out, re.M):
         seen.add(int(n))

@@ -1,8 +1,8 @@
 extends Node
 ## Sends three tourists through levels, who try to set foot on every platform.
-##   godot --headless --path . --fixed-fps 120 -- --autotest --levels=1-100
+##   godot --headless --path . --fixed-fps 120 -- --autotest --tour=1-100
 ## With --shots=folder it films the levels instead, with a fight going on.
-## "--levels=wild:7-20" does the same for random levels.
+## "--tour=wild:7-20" does the same for random levels.
 
 const LIMIT := 45.0
 
@@ -56,7 +56,7 @@ class Tourist:
 
 
 func _ready() -> void:
-	var what: String = opt.levels
+	var what: String = opt.tour
 	var kind := "level"
 	if what.contains(":"):
 		kind = what.get_slice(":", 0)

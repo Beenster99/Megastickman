@@ -38,10 +38,10 @@ func _ready() -> void:
 		load("res://tools/pick_levels.gd").list(int(span.get_slice("-", 0)), int(span.get_slice("-", 1)), int(opt.get("each", "12")))
 		get_tree().quit()
 		return
-	if opt.has("levels"):
+	if opt.has("tour"):
 		set_physics_process(false)
 		set_process(false)
-		var test: Node = load("res://scripts/leveltest.gd").new()
+		var test: Node = load("res://scripts/leveltour.gd").new()
 		test.main = main
 		test.opt = opt
 		add_child(test)

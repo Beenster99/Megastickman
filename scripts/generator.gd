@@ -154,16 +154,16 @@ func _ground() -> void:
 				_add(side * (mid + w) * 0.5, up, w, 8, solid)
 			def.wide = true
 		"blocks":
-			_add(0, 0, _len(29, 34), 6, solid)
+			var wide := _len(29, 34)
 			var h := _len(2.4, 3.6)
 			var w := _len(3.0, 5.0)
 			var x := _len(5.0, 11.0)
-			_add(-x, h, w, h, solid)
+			var list := [[-x, w, h]]
 			if even:
-				_add(x, h, w, h, solid)
+				list.append([x, w, h])
 			elif _chance(0.7):
-				h = _len(1.6, 3.6)
-				_add(_len(4.0, 11.5), h, _len(3.0, 5.0), h, solid)
+				list.append([_len(4.0, 11.0), _len(3.0, 5.0), _len(1.6, 3.6)])
+			_ground_around(list, wide, solid)
 			def.wide = true
 		"walls":
 			_add(0, 0, 37, 6, solid)
@@ -178,9 +178,8 @@ func _ground() -> void:
 			_switched.b = 0
 			def.wide = true
 		"column":
-			_add(0, 0, _len(30, 34), 6, solid)
-			var w := _len(3.4, 5.2)
-			_add(0.0 if even else _len(-4.0, 4.0), 7.3, w, 7.3, "solid")
+			var wide := _len(30, 34)
+			_ground_around([[0.0 if even else _len(-4.0, 4.0), _len(3.4, 5.2), 7.3]], wide, solid)
 		"split":
 			var gap := _len(4.6, 8.0)
 			var w := _len(9.0, 12.5)
@@ -218,6 +217,18 @@ func _ground() -> void:
 	var pits: bool = kind in ["split", "islands", "bridge", "stones"]
 	if theme == "lava" or pits and theme in ["factory", "canyon"] and _chance(hard * 0.35):
 		def.lava = -3.2
+
+
+## Ground with blocks standing in it. The stretches between them are separate
+## pieces, so that the bots know they have to climb over.
+func _ground_around(blocks: Array, wide: float, solid: String) -> void:
+	var x := -wide * 0.5
+	for b: Array in blocks + [[wide * 0.5, 0.0, 0.0]]:
+		var end: float = b[0] - b[1] * 0.5
+		_add((x + end) * 0.5, 0, end - x, 6, solid)
+		if b[1] > 0.0:
+			_add(b[0], b[2], b[1], 6.0 + b[2], solid)
+		x = b[0] + b[1] * 0.5
 
 
 ## Rows of platforms, each arranged differently from the one below.
@@ -410,7 +421,7 @@ func _gimmick(way: String) -> bool:
 				var dir := -signf(p[0])
 				var w: float = minf(p[2] - 0.6, 6.2)
 				var to := minf(far, p[2])
-				_add(p[0] + dir * (p[2] - w) * 0.4, p[1] - 0.03, w, 0.3, "thin", {"by": "a", "to": [dir * to, 0], "nest": true})
+				_add(p[0] + dir * (p[2] - w) * 0.4, p[1] - 0.03, w, 0.3, "thin", {"by": "a", "to": [dir * to, 0], "tucked": true})
 				platforms[-1][1] = p[1] - 0.03
 				done = true
 			if done:
@@ -452,7 +463,7 @@ func _gimmick(way: String) -> bool:
 				var b: float = lefts[i + 1][0] - lefts[i + 1][2] * 0.5
 				x = (a + b) * 0.5
 				w = b - a - 0.3
-				_add(x, -10.0, w, 0.4, "thin", {"by": "a", "to": [0, 9.7], "chains": true})
+				_add(x, -10.0, w, 0.4, "thin", {"by": "a", "to": [0, 9.7], "chains": true, "tucked": true})
 			_switched.a = 0
 			return true
 		"lava":
