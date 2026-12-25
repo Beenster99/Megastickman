@@ -849,6 +849,10 @@ func _tick_swing(dt: float) -> void:
 		if mover.global_position.distance_to(want) > 1.6 * size:
 			_leave_rope(Vector2.ZERO)
 			return
+	if mover.is_on_floor() and _state_time > 0.3 and ctl.move.y <= 0.4:
+		# Standing on something, so there is no need for the rope.
+		_leave_rope(Vector2(mover.velocity.x, 0))
+		return
 	var pace: float = r.v * grip
 	var fling := Vector2(cos(r.a), sin(r.a)) * pace
 	if absf(pace) > 6.0:
