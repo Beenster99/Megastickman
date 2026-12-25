@@ -99,9 +99,7 @@ func burst(pos: Vector3, color: Color, count := 12, speed := 7.0, size := 0.09,
 	stage.add_child(p)
 	p.global_position = pos
 	p.emitting = true
-	get_tree().create_timer(life + 0.4).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.queue_free())
+	get_tree().create_timer(life + 0.4).timeout.connect(p.queue_free)
 
 
 ## A flash that swells and fades: impacts, muzzle flashes, explosions.
@@ -272,9 +270,7 @@ func _throw_bits(pos: Vector3, shape: Vector3, tint: Color, many: int, speed: fl
 	stage.add_child(p)
 	p.global_position = pos
 	p.emitting = true
-	get_tree().create_timer(life + 0.4).timeout.connect(func() -> void:
-		if is_instance_valid(p):
-			p.queue_free())
+	get_tree().create_timer(life + 0.4).timeout.connect(p.queue_free)
 	return p
 
 
