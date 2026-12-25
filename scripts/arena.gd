@@ -763,28 +763,29 @@ func pack_parts() -> PackedByteArray:
 	var b := StreamPeerBuffer.new()
 	for called: String in groups:
 		var g: Dictionary = groups[called]
-		b.put_u8(int(g.k * 200.0))
+		b.put_u16(roundi(g.k * 65535.0))
 		b.put_u8(int(g.on) | int(clampf(g.left / maxf(0.1, g.hold), 0.0, 1.0) * 100.0) << 1)
 	for part in parts:
 		b.put_u8(0 if part.gone > 0.0 else clampi(ceili(part.hp / part.max * 255.0), 1, 255))
 	for r in ropes:
-		b.put_8(int(r.a * 90.0))
-		b.put_8(int(clampf(r.tail, -1.4, 1.4) * 90.0))
-		b.put_u8(int(r.grip / r.length * 255.0))
+		# Ropes are long, so a coarse angle would make them jump about.
+		b.put_16(roundi(r.a * 10000.0))
+		b.put_16(roundi(clampf(r.tail, -3.0, 3.0) * 10000.0))
+		b.put_u16(roundi(clampf(r.grip / r.length, 0.0, 1.0) * 65535.0))
 	return b.data_array
 
 
 func show_parts(from: PackedByteArray, to: PackedByteArray, k: float) -> void:
-	var size := groups.size() * 2 + parts.size() + ropes.size() * 3
+	var size := groups.size() * 3 + parts.size() + ropes.size() * 6
 	if from.size() != size or to.size() != size:
 		return
 	var i := 0
 	for called: String in groups:
 		var g: Dictionary = groups[called]
-		g.k = lerpf(from[i], to[i], k) / 200.0
-		g.on = from[i + 1] & 1
-		g.left = (from[i + 1] >> 1) / 100.0 * g.hold
-		i += 2
+		g.k = lerpf(from.decode_u16(i), to.decode_u16(i), k) / 65535.0
+		g.on = from[i + 2] & 1
+		g.left = (from[i + 2] >> 1) / 100.0 * g.hold
+		i += 3
 	for part in parts:
 		var gone := 1.0 if from[i] == 0 else 0.0
 		var hp: float = from[i] / 255.0 * part.max
@@ -794,10 +795,10 @@ func show_parts(from: PackedByteArray, to: PackedByteArray, k: float) -> void:
 			_show_part(part)
 		i += 1
 	for r in ropes:
-		r.a = lerpf(from.decode_s8(i), to.decode_s8(i), k) / 90.0
-		r.tail = lerpf(from.decode_s8(i + 1), to.decode_s8(i + 1), k) / 90.0
-		r.grip = lerpf(from[i + 2], to[i + 2], k) / 255.0 * r.length
-		i += 3
+		r.a = lerpf(from.decode_s16(i), to.decode_s16(i), k) / 10000.0
+		r.tail = lerpf(from.decode_s16(i + 2), to.decode_s16(i + 2), k) / 10000.0
+		r.grip = lerpf(from.decode_u16(i + 4), to.decode_u16(i + 4), k) / 65535.0 * r.length
+		i += 6
 
 
 ## Shows the moving parts as another computer says they are.
@@ -908,7 +909,7 @@ func _maul(f: Fighter, at: Vector3, damage: float, knock: Vector2, sfx: String, 
 
 ## A crate that has been hit or thrown hurts whoever it lands on.
 func _loose_crate(b: RigidBody3D) -> void:
-	if b.global_position.y < -15.0 or b.global_position.y < lava_y - 1.0:
+	if b.global_position.y < -15.0 or b.global_position.y < lava_y - 1.0 or absf(b.global_position.x) > 45.0:
 		_park(b)
 		return
 	if not b.has_meta("hot_until") or Time.get_ticks_msec() > int(b.get_meta("hot_until")) or b.linear_velocity.length() < 6.0:
@@ -995,9 +996,14 @@ func spawn_points(count: int, above := -INF) -> Array[Vector3]:
 			ok = ok and (absf(p.x - s.def.x) > s.def.dx + 1.4 or absf(p.y - s.def.y) > 2.5)
 		for s in _presses:
 			ok = ok and (absf(p.x - s.def.x) > s.def.w * 0.5 + 0.6 or absf(p.y - s.def.y) > 2.5)
+		for b in loose:
+			# Two things in the same place get flung apart very hard.
+			ok = ok and (not b.has_meta("hp") or absf(p.x - b.position.x) > 0.95 or b.position.y < p.y or b.position.y > p.y + 2.4)
 		if ok:
 			safe.append(p)
 	safe.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x < b.x)
+	if safe.is_empty():
+		safe = spots
 	var out: Array[Vector3] = []
 	for i in count:
 		out.append(safe[int((i + 0.5) * safe.size() / count) % safe.size()])

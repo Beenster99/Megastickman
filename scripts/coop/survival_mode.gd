@@ -26,7 +26,7 @@ func next_wave() -> void:
 func line_up(n: int) -> Array[String]:
 	var all := super(n)
 	if n % 5 == 0:
-		all.resize(int(all.size() * 0.45))
+		all.resize(int(all.size() * 0.5))
 		all.push_front("boss")
 	return all
 

@@ -4,14 +4,24 @@ extends Node3D
 
 signal finished(result: Dictionary)
 
+## The most bad guys on their feet at once, and the most fighters of any sort,
+## knocked out ones included. More would not fit in one network packet.
+const MAX_FOES := 16
+const MAX_BODIES := 24
 const COLORS := [Color(1, 0.76, 0.2), Color(0.32, 0.66, 1), Color(1, 0.34, 0.28), Color(0.45, 0.88, 0.36)]
 const BOT_NAMES := ["Noodle", "Sir Flops", "Twiggy", "Bendy Wendy", "Limbs McGee", "Captain Wobble", "Knees", "Spaghetti Steve"]
+## What bad guys bring along, picked at random.
+const KIT := {"gunner": ["pistol", "uzi", "shotgun", "rifle", "revolver", "banana"], "batter": ["bat", "pan", "fish"], "sniper": ["sniper"]}
 const TRACKS := ["strobe", "laser_floor", "basement"]
 const ENEMIES := {
 	"thug": {"name": "Thug", "points": 100, "hp": 42.0, "speed": 0.78, "power": 0.6, "skill": 0.15, "style": "brawler", "color": Color(0.62, 0.62, 0.68), "accessory": ""},
 	"ninja": {"name": "Ninja", "points": 150, "hp": 36.0, "speed": 1.08, "power": 0.65, "skill": 0.55, "style": "kicker", "color": Color(0.42, 0.28, 0.6), "accessory": "ninja"},
 	"gunner": {"name": "Gunner", "points": 150, "hp": 38.0, "speed": 0.75, "power": 0.55, "skill": 0.25, "style": "brawler", "color": Color(0.55, 0.62, 0.35), "accessory": "helmet"},
 	"bruiser": {"name": "Bruiser", "points": 300, "hp": 115.0, "speed": 0.62, "power": 0.8, "skill": 0.35, "style": "grappler", "color": Color(0.62, 0.25, 0.25), "accessory": "band", "size": 1.38},
+	"runt": {"name": "Runt", "points": 50, "hp": 15.0, "speed": 0.95, "power": 0.4, "skill": 0.1, "style": "brawler", "color": Color(0.94, 0.92, 0.85), "accessory": "", "size": 0.8},
+	"batter": {"name": "Batter", "points": 150, "hp": 46.0, "speed": 0.82, "power": 0.6, "skill": 0.3, "style": "brawler", "color": Color(0.75, 0.45, 0.25), "accessory": "band"},
+	"sniper": {"name": "Sniper", "points": 200, "hp": 30.0, "speed": 0.7, "power": 0.42, "skill": 0.3, "style": "sniper", "color": Color(0.3, 0.45, 0.42), "accessory": "helmet"},
+	"cub": {"name": "Fox Cub", "points": 50, "hp": 15.0, "speed": 1.0, "power": 0.35, "skill": 0.1, "style": "brawler", "color": Color(1, 0.6, 0.25), "accessory": "fox", "size": 0.78},
 	"guard": {"name": "Guard", "points": 100, "hp": 46.0, "speed": 0.8, "power": 0.6, "skill": 0.3, "style": "grappler", "color": Color(0.25, 0.36, 0.62), "accessory": "cap"},
 	"fox": {"name": "Fox", "points": 100, "hp": 38.0, "speed": 0.9, "power": 0.5, "skill": 0.2, "style": "brawler", "color": Color(0.95, 0.42, 0.12), "accessory": "fox"},
 	"vixen": {"name": "Vixen", "points": 150, "hp": 40.0, "speed": 1.05, "power": 0.55, "skill": 0.5, "style": "kicker", "color": Color(0.8, 0.22, 0.16), "accessory": "fox"},
@@ -259,7 +269,7 @@ func _on_died(f: Fighter, killer: Fighter) -> void:
 				say("BOSS DOWN!", Color(1, 0.85, 0.2))
 				drop_item("heal", Vector3(-3, sky() - 2.0, 0))
 				drop_item("mega", Vector3(3, sky() - 2.0, 0))
-			elif killer and not f in bosses and randf() < 0.12:
+			elif killer and not f in bosses and randf() < minf(0.2, f.get_meta("points", 100) / 900.0):
 				drop_item("heal", f.center() + Vector3(0, 1, 0))
 		rules.died(f, killer)
 		return
@@ -360,10 +370,8 @@ func line_up_players() -> void:
 		if f.is_down():
 			_carry_to(f, spots[i] + Vector3(0, 2, 0))
 		else:
-			f._release()
-			f.mover.global_position = spots[i]
-			f.mover.velocity = Vector3.ZERO
-			f._snap_to_pose()
+			# Whatever they were hanging from stayed behind.
+			f.respawn(spots[i])
 		f._oneway_ignored.clear()
 
 
@@ -403,9 +411,10 @@ func bring_everyone_back(fraction: float) -> void:
 
 func _tick_coop(dt: float) -> void:
 	rules.tick(dt)
+	var rest := 4.0 if fighters.size() < 15 else 1.6
 	for f in fighters.duplicate():
 		# Sweep up knocked-out enemies so the floor stays clear.
-		if f.team != 0 and f.state == Fighter.DEAD and f._state_time > 4.0 and not f in bosses:
+		if f.team != 0 and f.state == Fighter.DEAD and f._state_time > rest and not f in bosses:
 			Fx.burst(f.center(), Color(1, 1, 1), 14, 4.0, 0.18, Vector3.UP, 180.0, 0.6, -2.0, true)
 			drop_out(f)
 	_tick_revives(dt)
@@ -450,7 +459,7 @@ func errand(f: Fighter) -> Variant:
 	return nearest if nearest != null else rules.errand(f)
 
 
-func spawn_enemy(kind: String, level: int, at := Vector3.INF) -> Fighter:
+func spawn_enemy(kind: String, level: int, at := Vector3.INF, how := "") -> Fighter:
 	var e: Dictionary = ENEMIES[kind]
 	var f := Fighter.new()
 	f.title = e.name
@@ -471,16 +480,46 @@ func spawn_enemy(kind: String, level: int, at := Vector3.INF) -> Fighter:
 	f.set_meta("points", e.points)
 	var skill := minf(0.85, e.skill + level * 0.02)
 	var b := AiBrain.new(skill, e.style) if not e.has("trick") else BossRushMode.BossBrain.new(skill, e.style, e.trick)
-	b.likes_weapons = kind in ["thug", "gunner", "guard", "vixen"] and level > 1
+	b.likes_weapons = kind in ["thug", "gunner", "guard", "vixen", "batter", "sniper"] and level > 1
 	f.brain = b
 	if at == Vector3.INF:
 		at = arena.spawn_points(6).pick_random() + Vector3(0, 6.5, 0)
 	add_fighter(f, at)
-	Fx.flash(at + Vector3(0, 1, 0), Color(1, 1, 1, 0.8), 1.4 * f.size, 0.25)
-	Sound.play("drop", -9.0)
-	if kind == "gunner":
-		f.equip(["pistol", "uzi", "shotgun", "banana"].pick_random())
+	if KIT.has(kind):
+		f.equip(KIT[kind].pick_random())
+	if at.y < sky() - 3.0 and how == "":
+		Fx.flash(at + Vector3(0, 1, 0), Color(1, 1, 1, 0.8), 1.4 * f.size, 0.25)
+		Sound.play("drop", -9.0)
+	b.arrive(how)
 	return f
+
+
+## Ways into this arena right now: {at, how}. Bad guys climb over the edges,
+## slide down the ropes or drop out of the sky.
+func way_in(how: String, size := 1.0) -> Dictionary:
+	var ways: Array[Dictionary] = []
+	if how == "ledge":
+		for s in arena.surfaces:
+			if s.thin or s.type in ["bounce", "bridge", "swing", "move", "orbit"] or s.opt.has("by") or arena.top_of(s) > 4.0:
+				continue
+			for side: float in [-1.0, 1.0]:
+				var x: float = arena.center_x(s) + side * (s.w * 0.5 + 0.3 * size)
+				var at := Vector3(x, arena.top_of(s) - 1.6 * size, 0)
+				if side * x < 6.0 or absf(x) > b_edge() - 0.5 or at.y < arena.lava_y + 0.8 or not arena.surface_at(at + Vector3(side * 0.3, 0.5, 0), 6.0).is_empty():
+					continue
+				ways.append({"at": at, "how": how})
+	elif how == "rope":
+		for r in arena.ropes:
+			if r.riders.is_empty() and absf(r.a) < 0.4 and r.length > 5.0:
+				ways.append({"at": arena.rope_point(r, 1.6) - Vector3(0, Fighter.REACH_UP * 0.86 * size, 0), "how": how})
+	if ways.is_empty():
+		return {"at": arena.spawn_points(9).pick_random() + Vector3(randf_range(-0.8, 0.8), 6.5, 0), "how": ""}
+	return ways.pick_random()
+
+
+## How many ticks a bot may take between two decisions: more in a crowd.
+func bot_pace() -> int:
+	return 2 if fighters.size() < 11 else 3
 
 
 # ---- drops -----------------------------------------------------------------
@@ -527,6 +566,9 @@ func _tick_drops(dt: float) -> void:
 		return
 	var rush := mode != "coop" and round_time > 45.0
 	_drop_wait = randf_range(2.6, 4.6) if not rush else 1.3
+	if rules:
+		# More bad guys, more toys.
+		_drop_wait *= clampf(1.15 - fighters.size() * 0.03, 0.55, 1.0)
 	if get_tree().get_nodes_in_group("pickups").size() >= (8 if not rush else 12):
 		return
 	var spots := arena.spawn_points(7, _cam_at.y - 6.0)

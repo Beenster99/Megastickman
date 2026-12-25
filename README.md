@@ -36,7 +36,7 @@ Windows export templates.
 | `scripts/arena.gd` | Builds an arena and runs its moving parts, breakables, switches, ropes and hazards |
 | `scripts/scenery.gd`, `sketch.gd`, `surface.gdshader` | How an arena looks: materials, props and painted backgrounds |
 | `scripts/fight.gd` | Rounds, waves, item drops and the camera |
-| `scripts/coop/` | The rules of each co-op mode |
+| `scripts/coop/` | The rules of each co-op mode. `coop_mode.gd` buys each wave from a budget and sends it in gangs |
 | `scripts/ai_brain.gd`, `human_brain.gd` | Bots, and keyboard, mouse and gamepad input |
 | `scripts/ui.gd` | Menus and the in-fight display |
 | `net/net.gd` | Online play: the lobby, friends' buttons and the way through routers |
@@ -53,6 +53,8 @@ Windows export templates.
     godot --headless --path . --fixed-fps 120 -- --autotest --mode=coop --coop=climb --bots=3 --seconds=60
     # Fake key presses go through every menu, a versus match and a co-op game
     godot --headless --path . -- --autotest --flow=1
+    # Ropes, ledges and level changes in the co-op modes. Add --hardy=1 to a bot run to see its later stages
+    godot --headless --path . --fixed-fps 120 -- --autotest --cooptest=1
     # Several copies play online against each other, over bad connections and dropouts
     python3 net/tests/run_online.py
 

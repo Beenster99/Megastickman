@@ -59,13 +59,13 @@ func tick(dt: float) -> void:
 		return
 	_tend_bags(dt)
 	_guard -= dt
-	if _guard <= 0.0 and fight.standing(false) < 2 + job / 2 + fight.players.size():
-		_guard = maxf(1.6, 5.0 - job * 0.5 - fight.players.size() * 0.4)
-		var kinds: Array[String] = ["guard", "guard", "guard"]
+	if _guard <= 0.0 and fight.standing(false) < 2 + job + fight.players.size() * 2:
+		_guard = maxf(1.2, 4.0 - job * 0.4 - fight.players.size() * 0.4)
+		var kinds: Array[String] = ["guard", "guard", "guard", "batter"]
 		if job >= 2: kinds.append("ninja")
 		if job >= 3: kinds.append_array(["gunner", "guard"])
 		if job >= 4: kinds.append("bruiser")
-		fight.spawn_enemy(kinds.pick_random(), job * 2)
+		enter(kinds.pick_random(), job * 2, ["", "ledge", "rope"].pick_random())
 
 
 func _tend_bags(dt: float) -> void:
