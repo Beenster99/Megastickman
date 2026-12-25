@@ -16,6 +16,7 @@ const DUCKS := {"boom": 9.0, "bigko": 6.0, "sniper": 5.0, "shotgun": 4.0, "rail"
 
 var track := ""
 var _place := ""
+var _to_load: Array[String] = []
 var _last_take := {}
 var _streams := {}
 var _voices: Array[AudioStreamPlayer2D] = []
@@ -51,10 +52,18 @@ func _ready() -> void:
 	_ambience.bus = &"Sfx"
 	add_child(_ambience)
 	_reverb = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"Sfx"), 0)
+	for f in ResourceLoader.list_directory("res://audio/sfx"):
+		if f.ends_with("_1.wav"):
+			_to_load.append(f.trim_suffix("_1.wav"))
 	_low_pass = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"Music"), 0)
 
 
 func _process(dt: float) -> void:
+	# Load a few sounds each frame from the start, so none has to load mid-fight.
+	if not _to_load.is_empty():
+		for i in 2:
+			if not _to_load.is_empty():
+				_takes(_to_load.pop_back())
 	# Slow motion and pausing muffle the music.
 	var slow := Engine.time_scale < 0.6 or get_tree().paused
 	_low_pass.cutoff_hz = lerpf(_low_pass.cutoff_hz, 700.0 if slow else 20000.0, 0.12)
