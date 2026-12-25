@@ -299,6 +299,12 @@ func _travel(f: Fighter, c: Ctl, fight: Fight, goal: Vector3, dt: float) -> void
 				c.kick = true
 			_stuck = -0.3
 		return
+	if _stuck > 0.35 and f.on_floor:
+		# Up against a wall on the way there: through it.
+		c.move.x = signf(arena.center_x(_next) - me.x)
+		c.kick = true
+		_stuck = -0.3
+		return
 	var top := arena.top_of(_next)
 	var cx := arena.center_x(_next)
 	var half: float = _next.w * 0.5
