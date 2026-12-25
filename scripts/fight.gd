@@ -3,6 +3,8 @@ extends Node3D
 ## Runs a match: rounds of last-stick-standing, or co-op waves.
 
 signal finished(result: Dictionary)
+## One of the hundred numbered levels has begun.
+signal level_started(n: int)
 
 ## The most bad guys on their feet at once, and the most fighters of any sort,
 ## knocked out ones included. More would not fit in one network packet.
@@ -69,6 +71,11 @@ var epoch := 0
 var replica: Replica
 ## Counts announcements, so that a friend's screen shows each one once.
 var banner_no := 0
+
+## Where levels come from: "numbered" (1 to 100 in order), "wild" (a new random
+## one every time), "classic" (the ten handmade arenas) or "mix".
+var levels := "mix"
+var level_no := 1
 
 var _bag: Array = []
 var _drop_wait := 3.0
@@ -143,15 +150,52 @@ func say(text: String, tint := Color.WHITE) -> void:
 
 # ---- arenas ----------------------------------------------------------------
 
+## Co-op crowds need a wide floor.
+func _fits(id: String) -> bool:
+	return mode != "coop" or Arena.define(id).get("wide", false)
+
+
 func _next_arena() -> String:
+	if _bag.is_empty() and levels == "numbered":
+		if arena:
+			level_no += 1
+		while not _fits("level:%d" % _wrap_level(level_no)):
+			level_no += 1
+		level_no = _wrap_level(level_no)
+		level_started.emit(level_no)
+		return "level:%d" % level_no
+	if _bag.is_empty() and levels == "wild":
+		var id := "wild:%d" % (randi() % 1000000)
+		while not _fits(id):
+			id = "wild:%d" % (randi() % 1000000)
+		return id
 	if _bag.is_empty():
 		for id: String in Arena.ARENAS:
-			if mode != "coop" or Arena.ARENAS[id].get("wide", false):
+			if _fits(id):
 				_bag.append(id)
+		if levels == "mix":
+			for n in Generator.COUNT:
+				_bag.append("level:%d" % (n + 1))
 		_bag.shuffle()
 		if arena and _bag[0] == arena.id:
 			_bag.reverse()
+	while _bag.size() > 1 and not _fits(_bag[0]):
+		_bag.pop_front()
 	return _bag.pop_front()
+
+
+func _wrap_level(n: int) -> int:
+	return wrapi(n, 1, Generator.COUNT + 1)
+
+
+## What to call the arena on screen, or "" for the ones without a number.
+func level_title() -> String:
+	if not arena:
+		return ""
+	match arena.id.get_slice(":", 0):
+		"level": return "LEVEL " + arena.id.get_slice(":", 1)
+		"wild": return "RANDOM LEVEL"
+	return ""
 
 
 func build_next_arena() -> void:
@@ -176,7 +220,7 @@ func build_arena(id: String) -> void:
 		Net.tell_arena(epoch, id)
 	add_child(arena)
 	arena.scenery.light(_sun, _env)
-	Sound.ambience(id if Arena.ARENAS.has(id) else {"lava": "lava", "day": "cranes", "space": "moon"}.get(arena.def.theme, id.get_slice(":", 1)), arena.def.get("echo", 0.05))
+	Sound.ambience(Arena.HOMES[arena.def.theme], arena.def.get("echo", 0.05))
 	wipe = 1.0
 	_drop_wait = 2.5
 
@@ -303,6 +347,8 @@ func _new_round() -> void:
 	if mode == "demo":
 		live = true
 		return
+	if level_title() != "":
+		say(level_title())
 	wait(0.45, func() -> void:
 		live = true
 		_check_round())  # somebody may be out already

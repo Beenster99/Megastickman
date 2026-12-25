@@ -33,6 +33,11 @@ const LOOKS := {
 
 const TINTS := {"glass": Color(0.72, 0.93, 1), "ice": Color(0.7, 0.9, 1), "paper": Color(0.98, 0.93, 0.8), "candy": Color(0.72, 0.42, 0.2), "wood": Color(0.66, 0.45, 0.26), "metal": Color(0.5, 0.56, 0.6)}
 
+## How much of the world behind is hidden in the haze, and how far the still
+## things that stand near the fighters fade toward it.
+const VEIL := 0.68
+const FADE := 0.42
+
 var arena: Arena
 var look: Dictionary
 var theme: Dictionary
@@ -192,7 +197,7 @@ func _furnish(body: Node3D, w: float, h: float) -> void:
 	if arena.def.theme == "sunset":
 		# The roof has its machinery already.
 		taken.append_array([-w * 0.32, w * 0.2, -w * 0.08, w * 0.42])
-	Props.furnish(body, arena.def.theme, w, h * 0.5, taken, _rng, 0 if body.position.x <= 0.0 else 2)
+	Props.furnish(_faded(body), arena.def.theme, w, h * 0.5, taken, _rng, 0 if body.position.x <= 0.0 else 2)
 
 
 ## Keeps the front of a platform behind the face of whatever it slides out of.
@@ -256,7 +261,8 @@ func _skirt(body: Node3D, w: float, h: float, type: String) -> void:
 				_slab(body, Vector3(r * 1.7, r * 1.3, r), Vector3(x, y + r * 0.2, -1.65), _material(look.block, look.base, look.dark, look.top, 1.0, 1.0, 0.0)).rotation.z = _rng.randf_range(-0.4, 0.4)
 
 
-func _parapet(body: Node3D, w: float, y: float) -> void:
+func _parapet(block: Node3D, w: float, y: float) -> void:
+	var body := _faded(block)
 	# Kit that lives on a roof, all of it behind the fighters.
 	var steel := Color(0.4, 0.35, 0.46)
 	for x: float in [-w * 0.32, w * 0.2]:
@@ -268,6 +274,14 @@ func _parapet(body: Node3D, w: float, y: float) -> void:
 	_blinker(body, Vector3(w * 0.42, y + 3.3, -1.8), Color(1, 0.25, 0.2))
 	_bar(body, Vector3(-w * 0.08, y, -1.8), Vector3(-w * 0.08, y + 1.5, -1.8), 0.24, steel.darkened(0.1))
 	_bar(body, Vector3(-w * 0.08, y + 1.5, -1.8), Vector3(-w * 0.08 + 0.7, y + 1.5, -1.8), 0.24, steel.darkened(0.1))
+
+
+## Whatever is put in here fades toward the colour of the air.
+func _faded(root: Node3D) -> Node3D:
+	var n := Node3D.new()
+	n.set_meta("faded", true)
+	root.add_child(n)
+	return n
 
 
 func _icicle(root: Node3D, at: Vector3, length: float) -> void:
@@ -418,7 +432,8 @@ func _garland(body: Node3D, w: float, low: float, colors: Array, flag: float) ->
 	body.add_child(m)
 
 
-func _balloon(body: Node3D, at: Vector3) -> void:
+func _balloon(platform: Node3D, at: Vector3) -> void:
+	var body := _faded(platform)
 	for i in 3:
 		var tip := at + Vector3((i - 1) * 0.45, 1.5 + _rng.randf() * 0.5, -0.1 * i)
 		_bar(body, at, tip, 0.025, Color(0.9, 0.9, 0.95))
@@ -660,11 +675,7 @@ func draw_rope(a: Arena, r: Dictionary) -> void:
 
 ## Posts and cables down to whatever is below, once everything is in place.
 func finish() -> void:
-	if not arena.def.has("tall"):
-		var frame := Props.frame(arena.def.theme, look.dark, _rng)
-		frame.position = Vector3(0, 1.1, 5.0)
-		add_child(frame)
-	var post: Color = look.dark.lerp(theme.bottom, 0.16)
+	var post: Color = look.dark.lerp(theme.bottom, 0.34)
 	if arena.def.theme in ["sunset", "day", "factory", "forest", "canyon", "night"]:
 		for s in arena._all:
 			if not s.thin or s.type not in ["thin", "belt"] or s.opt.has("by"):
@@ -699,22 +710,22 @@ func finish() -> void:
 			for i in 24:
 				var p := Vector2.from_angle(TAU * i / 24.0)
 				var q := Vector2.from_angle(TAU * (i + 1) / 24.0)
-				s.line(p * r, q * r, 0.2, Color(1, 0.55, 0.62))
-				s.line(p * (r - 0.7), q * (r - 0.7), 0.1, Color(1, 0.8, 0.5))
-				s.line(p * r, q * (r - 0.7), 0.07, Color(1, 0.7, 0.6))
+				s.line(p * r, q * r, 0.2, _haze(Color(1, 0.55, 0.62), 0.6))
+				s.line(p * (r - 0.7), q * (r - 0.7), 0.1, _haze(Color(1, 0.8, 0.5), 0.6))
+				s.line(p * r, q * (r - 0.7), 0.07, _haze(Color(1, 0.7, 0.6), 0.6))
 			for i in 8:
-				s.line(Vector2.ZERO, Vector2.from_angle(TAU * i / 8.0) * r, 0.11, Color(0.98, 0.7, 0.66))
+				s.line(Vector2.ZERO, Vector2.from_angle(TAU * i / 8.0) * r, 0.11, _haze(Color(0.98, 0.7, 0.66), 0.6))
 			s.up()
-			s.disc(Vector2.ZERO, 0.7, Color(1, 0.85, 0.4))
+			s.disc(Vector2.ZERO, 0.7, _haze(Color(1, 0.85, 0.4), 0.6))
 			for i in 16:
-				s.disc(Vector2.from_angle(TAU * i / 16.0) * r, 0.13, Color(1, 0.98, 0.7))
+				s.disc(Vector2.from_angle(TAU * i / 16.0) * r, 0.13, _haze(Color(1, 0.98, 0.7), 0.6))
 			var w := s.mesh()
 			w.name = "Wheel"
 			w.position = Vector3(m.at.x, m.at.y, -2.4)
 			add_child(w)
-			_spin.append({"node": w, "rate": TAU / m.opt.period})
+			_spin.append({"node": w, "rate": TAU / m.opt.period, "true": true})
 			for x: float in [-2.6, 2.6]:
-				_bar(self, Vector3(m.at.x + x, -1.2, -2.6), Vector3(m.at.x, m.at.y, -2.6), 0.26, Color(0.86, 0.5, 0.75))
+				_bar(self, Vector3(m.at.x + x, -1.2, -2.6), Vector3(m.at.x, m.at.y, -2.6), 0.26, _haze(Color(0.86, 0.5, 0.75), 0.5))
 
 
 	_merge_all()
@@ -772,16 +783,21 @@ func _merge(root: Node3D, among: Array, keep: Dictionary) -> void:
 			var m: MeshInstance3D = pair[0]
 			var at := m.transform
 			var up := m.get_parent()
+			var faded := false
 			while up != root:
+				faded = faded or up.has_meta("faded")
 				at = (up as Node3D).transform * at
 				up = up.get_parent()
 			var from := m.mesh.surface_get_arrays(0)
 			var first := verts.size()
 			verts.append_array(at * (from[Mesh.ARRAY_VERTEX] as PackedVector3Array))
 			norms.append_array(Transform3D(at.basis.inverse().transposed(), Vector3.ZERO) * (from[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			var color: Color = pair[1]
+			if faded:
+				color = _haze(color, FADE)
 			var tint := PackedColorArray()
 			tint.resize(verts.size() - first)
-			tint.fill(pair[1])
+			tint.fill(color)
 			cols.append_array(tint)
 			if from[Mesh.ARRAY_INDEX]:
 				for i: int in from[Mesh.ARRAY_INDEX]:
@@ -829,13 +845,15 @@ func _sky() -> void:
 	_back.add_child(sky)
 
 
-## Air between the fight and the world behind it: a little everywhere, and thick
-## at the bottom where the scenery ends.
+## Air between the fight and the world behind it. It has the colours of the sky,
+## so the scenery sinks into it and leaves the eye on the fighters.
 func _mist() -> void:
 	var s := Sketch.new()
-	var c: Color = (theme.bottom as Color).lerp(theme.top, 0.25)
-	s.rect(-60, -5, 120, 50, Color(c, 0.1), Color(c, 0.2))
-	s.rect(-60, -40, 120, 35, Color(c, 0.2), Color(c, 0.9))
+	var low: Color = theme.bottom
+	s.rect(-90, 25, 180, 30, Color(theme.top, VEIL))
+	s.rect(-90, -7, 180, 32, Color(theme.top, VEIL), Color(low, VEIL))
+	s.rect(-90, -10, 180, 3, Color(low, VEIL), low)
+	s.rect(-90, -40, 180, 30, low)
 	_put(s, -12)
 
 
@@ -1475,9 +1493,10 @@ func _fill_air() -> void:
 		"confetti": [40, Color(1, 0.7, 0.8), 0.12, Vector3(0.2, -1.1, 0), 0.4, 260.0],
 		"petals": [44, Color(1, 0.68, 0.82), 0.12, Vector3(-1.0, -1.0, 0), 0.5, 200.0],
 		"sparks": [24, Color(1, 0.95, 0.8, 0.45), 0.05, Vector3(0.2, 0.3, 0), 0.2, 0.0]}[look.bits]
-	for layer in 2:
+	# Only behind the fighters: nothing drifts across them.
+	for layer in 1:
 		var p := CPUParticles3D.new()
-		p.amount = d[0] if layer == 0 else d[0] / 3
+		p.amount = maxi(8, d[0] / 2)
 		p.lifetime = 13.0
 		p.preprocess = 13.0
 		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -1534,18 +1553,19 @@ func follow(at: Vector3) -> void:
 
 func animate(dt: float) -> void:
 	_time += dt
+	var slow := dt * 0.4
 	for d in _drift:
 		var n: Node3D = d.node
 		if d.has("sway"):
-			n.position.x = d.x + sin(_time * d.rate) * d.sway
+			n.position.x = d.x + sin(_time * 0.4 * d.rate) * d.sway
 			continue
-		n.position.x = wrapf(n.position.x + d.speed * dt, -d.wide, d.wide)
+		n.position.x = wrapf(n.position.x + d.speed * slow, -d.wide, d.wide)
 		if d.has("slope"):
 			n.position.y = d.y + n.position.x * d.slope
 		if d.has("flap"):
 			n.scale.y = 0.55 + sin(_time * 7.0 + d.flap)
 	for s in _spin:
-		s.node.rotation.z += s.rate * dt
+		s.node.rotation.z += s.rate * (dt if s.has("true") else slow)
 	for p in _signals:
 		var on: bool = arena.groups.has(p.group) and arena.groups[p.group].on
 		p[true].visible = on

@@ -1,7 +1,6 @@
 class_name Props
 extends RefCounted
-## Things that stand about at the back of the ground, and dark shapes close to
-## the camera. Only to look at: nobody can touch them. Colours are kept dull so
+## Things that stand about at the back of the ground. Only to look at: nobody can touch them. Colours are kept dull so
 ## that the fighters stand out.
 
 const BACK := -1.5
@@ -304,45 +303,3 @@ static func _make(n: Node3D, what: String, rng: RandomNumberGenerator) -> void:
 			for i in 3:
 				var r := rng.randf_range(0.2, 0.42)
 				Weapons.ball(n, r, Color(0.44, 0.44, 0.54), Vector3((i - 1) * 0.5, r * 0.4, 0), Vector3(1.2, 0.8, 0.8))
-
-
-## Dark shapes in the bottom corners, near the camera, so the fight has a front
-## as well as a back. They stay below where anyone can stand.
-static func frame(theme: String, dark: Color, rng: RandomNumberGenerator) -> MeshInstance3D:
-	var s := Sketch.new()
-	var c := dark.darkened(0.55)
-	for side: float in [-1.0, 1.0]:
-		var at := func(x: float, y: float) -> Vector2: return Vector2(side * x, y)
-		match theme:
-			"forest", "night":
-				for i in 26:
-					var x := 11.5 + i * 0.42
-					var h := (0.7 + (x - 11.5) * 0.2) * rng.randf_range(0.7, 1.25)
-					s.line(at.call(x, -7.5), at.call(x + rng.randf_range(-0.5, 0.2), -5.0 + h), 0.42, c, 0.03)
-				if theme == "night":
-					for i in 3:
-						# Bamboo.
-						var x := 17.6 + i * 0.9
-						for k in 5:
-							s.rect(side * x - 0.13, -7.0 + k * 1.3, 0.26, 1.22, c.lightened(0.05))
-			"ice":
-				for i in 7:
-					s.disc(at.call(13.5 + i * 1.3, -6.4 + i * 0.12), 1.8, Color(0.78, 0.88, 0.97), Color(0.6, 0.76, 0.92), 26)
-			"canyon", "lava", "space":
-				for i in 7:
-					var x := 12.0 + i * 1.5
-					var h := rng.randf_range(0.4, 1.4) + i * 0.28
-					s.poly([at.call(x - 1.4, -8), at.call(x - 0.5, -5.2 + h * 0.6), at.call(x + 0.2, -5.0 + h), at.call(x + 0.9, -5.3 + h * 0.5), at.call(x + 1.7, -8)], c.lightened(0.07), c)
-			"candy":
-				for i in 7:
-					s.disc(at.call(13.0 + i * 1.4, -6.3 + i * 0.12), 1.7, Color(0.86, 0.5, 0.72), Color(0.7, 0.36, 0.62), 26)
-			"day", "sunset":
-				s.lattice(at.call(14.88, -4.45), at.call(24.0, -3.9), 0.7, 0.13, c)
-				for x: float in [15.0, 18.6]:
-					s.rect(side * x - 0.12, -8.0, 0.24, 4.4, c)
-			"factory":
-				for k in 3:
-					s.rect(side * 18.0 - 6.0, -4.9 - k * 0.9, 12.0, 0.6, c.lightened(0.1), c)
-				for i in 3:
-					s.rect(side * (14.0 + i * 2.6) - 0.2, -7.4, 0.4, 3.3, c.lightened(0.05))
-	return s.mesh()
