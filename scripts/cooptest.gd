@@ -57,6 +57,7 @@ func _hang_on_rope(f: Fighter) -> void:
 	var r: Dictionary = fight.arena.ropes[0]
 	f.respawn(fight.arena.rope_point(r, r.length * 0.7) - Vector3(0, Fighter.REACH_UP * 0.86 * f.size, 0))
 	var brain := f.brain
+	f._jump_buffer = 0.0
 	var s := Steady.new()
 	s.jump = true
 	f.brain = s
@@ -68,6 +69,7 @@ func _hang_on_ledge(f: Fighter) -> void:
 	var s: Dictionary = fight.arena.thin.filter(func(o: Dictionary) -> bool: return o.type == "thin" and fight.arena.top_of(o) > 7.0)[0]
 	f.respawn(Vector3(fight.arena.center_x(s), fight.arena.top_of(s) - 1.7 * f.size, 0))
 	var brain := f.brain
+	f._jump_buffer = 0.0
 	var up := Steady.new()
 	up.move = Vector2(0, 1)
 	f.brain = up
