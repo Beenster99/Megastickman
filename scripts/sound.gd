@@ -65,7 +65,7 @@ func _process(dt: float) -> void:
 			if not _to_load.is_empty():
 				_takes(_to_load.pop_back())
 	# Slow motion and pausing muffle the music.
-	var slow := Engine.time_scale < 0.6 or get_tree().paused
+	var slow := Engine.time_scale < Fx.pace * 0.6 or get_tree().paused
 	_low_pass.cutoff_hz = lerpf(_low_pass.cutoff_hz, 700.0 if slow else 20000.0, 0.12)
 	# Big bangs push the music down for a moment.
 	_duck = move_toward(_duck, 0.0, dt / maxf(0.05, Engine.time_scale) * 14.0)

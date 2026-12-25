@@ -190,9 +190,12 @@ func obey(order: Dictionary) -> void:
 			for f: Fighter in main.fight.fighters.duplicate():
 				if f.team != 0 if order.get("foes", false) else f.index != 0:
 					f.die()
-		"arena": main.fight.build_arena(order.id)
+		"arena":
+			main.fight.build_arena(order.id)
+			main.fight.countdown = 0.01
 		"visit":  # host: takes everyone along to an arena, and nobody can be knocked out
 			main.fight.build_arena(order.id)
+			main.fight.countdown = 0.01
 			main.fight.line_up_players()
 			for f: Fighter in main.fight.players:
 				f.max_hp = 1000000.0

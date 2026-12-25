@@ -52,6 +52,14 @@ func _go() -> void:
 	await _tap(KEY_ESCAPE)
 	_expect("escape returns to title", ui.screen == "title")
 	await _real(300)
+	ui.open("options")
+	await _real(300)
+	await _tap(KEY_DOWN); await _tap(KEY_DOWN); await _tap(KEY_RIGHT)
+	_expect("the speed slider makes the game faster", main.settings.speed == 105 and Engine.physics_ticks_per_second == 111)
+	await _tap(KEY_LEFT)
+	_expect("and back to normal", main.settings.speed == 100 and Engine.physics_ticks_per_second == 106)
+	ui.open("title")
+	await _real(300)
 	await _tap(KEY_ENTER)
 	_expect("versus lobby opens with 3 bots", ui.screen == "lobby" and ui._slots.size() == 3)
 	await _real(300)
@@ -65,7 +73,10 @@ func _go() -> void:
 	_expect("fight starts", ui.screen == "hud" and main.fight.mode == "versus" and main.fight.players.size() == 4)
 	for f: Fighter in main.fight.players.slice(2):
 		f.brain = null
-	await _real(800)
+	await _real(1200)
+	_expect("everyone waits for the countdown", not main.fight.live and main.fight.count == 2)
+	await _real(2600)
+	_expect("the countdown ends", main.fight.live and main.fight.count == 0)
 	var me: Fighter = main.fight.players[0]
 	var p2: Fighter = main.fight.players[1]
 	_key(KEY_LEFT); await _ticks(30)
@@ -100,7 +111,7 @@ func _go() -> void:
 	await _tap(KEY_ENTER)
 	_expect("co-op starts solo", main.fight.mode == "coop" and main.fight.players.size() == 1)
 	_expect("co-op is survival by default", main.fight.coop == "survival")
-	await _real(3500)
+	await _real(6500)
 	_expect("wave 1 brings bad guys", main.fight.wave == 1 and main.fight.standing(false) > 0)
 	main.fight.players[0].die()
 	await _real(4000)

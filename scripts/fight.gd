@@ -8,6 +8,8 @@ signal level_started(n: int)
 
 ## The most bad guys on their feet at once, and the most fighters of any sort,
 ## knocked out ones included. More would not fit in one network packet.
+## How long everyone waits at the start of a map or a round, in real seconds.
+const COUNTDOWN := 3.0
 const MAX_FOES := 16
 const MAX_BODIES := 24
 const COLORS := [Color(1, 0.76, 0.2), Color(0.32, 0.66, 1), Color(1, 0.34, 0.28), Color(0.45, 0.88, 0.36)]
@@ -69,6 +71,12 @@ var remote := false
 ## Counts arenas, so that a remote copy knows when to build the next one.
 var epoch := 0
 var replica: Replica
+## Real seconds until the action starts. Nobody and nothing moves until then.
+var countdown := 0.0
+## The number on the screen: 3, 2, 1, then 0 for go. Friends' screens get this one.
+var count := 0
+## Tests may skip the countdown.
+static var skip_countdown := false
 ## Counts announcements, so that a friend's screen shows each one once.
 var banner_no := 0
 
@@ -136,7 +144,8 @@ func _ready() -> void:
 
 
 func wait(seconds: float, then: Callable) -> void:
-	get_tree().create_timer(seconds, false, false, true).timeout.connect(func() -> void:
+	# Time only starts to count after the countdown.
+	get_tree().create_timer(seconds + maxf(0.0, countdown) * Fx.pace, false, false, true).timeout.connect(func() -> void:
 		if is_inside_tree() and not is_queued_for_deletion() and then.is_valid():
 			then.call())
 
@@ -223,6 +232,27 @@ func build_arena(id: String) -> void:
 	Sound.ambience(Arena.HOMES[arena.def.theme], arena.def.get("echo", 0.05))
 	wipe = 1.0
 	_drop_wait = 2.5
+	if not remote and mode != "demo" and not skip_countdown:
+		countdown = COUNTDOWN
+		live = false
+
+
+func _tick_countdown(real: float) -> void:
+	if countdown <= 0.0:
+		return
+	countdown = maxf(0.0, countdown - real)
+	var n := ceili(countdown)
+	if n == count:
+		return
+	count = n
+	if n > 0:
+		Sound.play("count", 0.0, 0.0)
+		return
+	Sound.play("count", 2.0, 0.0, 2.0)
+	Sound.say("fight")
+	live = true
+	if not rules:
+		_check_round()  # somebody may be out already
 
 
 func one_way_platforms() -> Array[Dictionary]:
@@ -349,9 +379,10 @@ func _new_round() -> void:
 		return
 	if level_title() != "":
 		say(level_title())
-	wait(0.45, func() -> void:
-		live = true
-		_check_round())  # somebody may be out already
+	if skip_countdown:
+		wait(0.45, func() -> void:
+			live = true
+			_check_round())
 
 
 func _end_round() -> void:
@@ -678,6 +709,8 @@ func _process(dt: float) -> void:
 		replica.show(self, real)
 		if not arena:
 			return
+	else:
+		_tick_countdown(dt / maxf(0.05, Engine.time_scale))
 	wipe = maxf(0.0, wipe - dt * 2.8)
 	if roped:
 		_draw_ropes()

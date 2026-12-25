@@ -7,7 +7,6 @@ func begin() -> void:
 	fight.build_next_arena()
 	fight.spawn_players()
 	fight.say("SURVIVE!", Color(1, 0.85, 0.3))
-	Sound.say("fight")
 	Sound.music("hands_up")
 	fight.wait(2.0, next_wave)
 

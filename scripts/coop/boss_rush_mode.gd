@@ -22,7 +22,6 @@ func begin() -> void:
 	fight.build_next_arena()
 	fight.spawn_players()
 	fight.say("BOSS RUSH!", Color(1, 0.4, 0.3))
-	Sound.say("fight")
 	Sound.music("big_room")
 	fight.wait(2.2, _next_boss)
 

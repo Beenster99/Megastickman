@@ -14,6 +14,7 @@ Grab, pick up, throw   Y            E                      Numpad 5 or M
 Pause                  Start        Esc                    Esc
 
 F11 switches between full screen and a window.
+GAME SPEED is under OPTIONS. Online, the host's speed counts for everyone.
 
 CLIMB, SWING AND WRECK
 Ledges     Jump at one to grab it, then hold up or toward it to climb over.

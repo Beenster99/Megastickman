@@ -20,7 +20,6 @@ func begin() -> void:
 	fight.build_next_arena()
 	fight.spawn_players()
 	fight.say("TIED TOGETHER!", Color(1, 0.85, 0.3))
-	Sound.say("fight")
 	Sound.music("strobe")
 	fight.wait(2.4, next_wave)
 

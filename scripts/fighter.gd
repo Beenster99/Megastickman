@@ -503,7 +503,7 @@ func _physics_process(dt: float) -> void:
 			Sound.play("mega", -4.0, 0.0, 1.5)
 
 	ctl.clear()
-	if brain and alive():
+	if brain and alive() and not (match_node is Fight and match_node.countdown > 0.0):
 		brain.think(self, ctl, dt)
 	if ctl.punch: _buffer("punch")
 	if ctl.kick: _buffer("kick")

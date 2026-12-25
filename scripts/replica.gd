@@ -48,7 +48,7 @@ func hud(fight: Fight) -> Dictionary:
 		roster.append({"device": r.device, "name": r.name, "peer": r.get("peer", 1), "pad": r.get("pad")})
 	return {"roster": roster, "wins": fight.wins, "wave": fight.wave, "score": fight.score, "left": fight.hud_left, "tip": fight.hud_tip,
 		"bosses": fight.bosses.map(func(b: Fighter) -> int: return b.net_id), "guest": fight.guest.net_id if fight.guest else 0,
-		"roped": fight.roped, "live": fight.live, "banner": [fight.banner, fight.banner_color, fight.banner_no], "track": Sound.track}
+		"roped": fight.roped, "live": fight.live, "count": fight.count, "banner": [fight.banner, fight.banner_color, fight.banner_no], "track": Sound.track}
 
 
 static func _xy(b: StreamPeerBuffer, at: Vector3) -> void:
@@ -63,7 +63,7 @@ static func _turn(a: float) -> int:
 func pack(fight: Fight, match_no: int, clock: float) -> PackedByteArray:
 	var b := StreamPeerBuffer.new()
 	b.put_u8(match_no)
-	b.put_u8(clampi(roundi(Engine.time_scale * 100.0), 1, 100))
+	b.put_u8(clampi(roundi(Engine.time_scale * 100.0), 1, 255))
 	b.put_u16(fight.epoch & 0xffff)
 	b.put_float(clock)
 	b.put_float(fight.arena.time)
@@ -205,6 +205,7 @@ func take_hud(fight: Fight, h: Dictionary) -> void:
 	fight.hud_tip = h.tip
 	fight.roped = h.roped
 	fight.live = h.live
+	fight.count = h.count
 	if h.banner[2] != fight.banner_no:
 		fight.say(h.banner[0], h.banner[1])
 		fight.banner_no = h.banner[2]

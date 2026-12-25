@@ -41,8 +41,6 @@ func _new_job() -> void:
 	_bags = 0.0
 	_guard = 4.0
 	fight.say("JOB %d: STEAL %d BAGS" % [job, need], Color(1, 0.85, 0.3))
-	if job == 1:
-		Sound.say("fight")
 	Sound.music("laser_floor" if job % 2 else "hands_up")
 
 

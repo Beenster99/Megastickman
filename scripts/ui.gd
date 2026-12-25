@@ -146,7 +146,7 @@ func _build_items() -> void:
 			if Net.is_host():
 				_items.append(["to_lobby", "BACK TO THE LOBBY"])
 			_items.append(["menu", "LEAVE THE GAME" if Net.online() else "MAIN MENU"])
-		"options": _items = [["music", "MUSIC  < %d >" % main.settings.music], ["sfx", "SOUND EFFECTS  < %d >" % main.settings.sfx],
+		"options": _items = [["music", "MUSIC"], ["sfx", "SOUND EFFECTS"], ["speed", "GAME SPEED"],
 			["fullscreen", "FULL SCREEN  < %s >" % ("ON" if main.settings.fullscreen else "OFF")], ["back", "BACK"]]
 		"controls": _items = [["back", "BACK"]]
 		"lobby" when Net.online():
@@ -175,6 +175,18 @@ func _build_items() -> void:
 
 
 const LEVELS := {"numbered": "1 TO 100", "wild": "ENDLESS RANDOM", "classic": "THE TEN ARENAS", "mix": "MIX OF ALL"}
+## Settings that slide. The numbers are what gets saved.
+const SLIDERS := {"music": {"from": 0, "to": 10, "step": 1}, "sfx": {"from": 0, "to": 10, "step": 1}, "speed": {"from": 50, "to": 150, "step": 5}}
+## Where a slider starts, right of the middle of the screen, and how long it is.
+const SLIDER_X := -20.0
+const SLIDER_W := 400.0
+
+var _drag := ""
+## The start of a round: which one it is, its age, and the number shown.
+var _intro_of := []
+var _intro := 0.0
+var _count := 0
+var _count_age := 0.0
 
 
 ## Lava Climb and Stick Heist bring their own places.
@@ -230,7 +242,11 @@ func _input(e: InputEvent) -> void:
 		"right": _adjust(1)
 		"ok": _choose(_cursor)
 		"back": _go_back()
-	if e is InputEventMouseMotion:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+		_drag = ""
+	if e is InputEventMouseMotion and _drag != "":
+		_slide_to(_drag, e.position.x)
+	elif e is InputEventMouseMotion:
 		for i in _rects.size():
 			if _rects[i].has_point(e.position) and i != _cursor:
 				_cursor = i
@@ -239,7 +255,10 @@ func _input(e: InputEvent) -> void:
 		for i in _rects.size():
 			if _rects[i].has_point(e.position):
 				var id: String = _items[i][0]
-				if id in ["music", "sfx", "bots", "level", "wins", "fullscreen", "coop_mode", "game", "levels", "next_level"]:
+				if SLIDERS.has(id):
+					_drag = id
+					_slide_to(id, e.position.x)
+				elif id in ["bots", "level", "wins", "fullscreen", "coop_mode", "game", "levels", "next_level"]:
 					_adjust(1 if e.position.x > _rects[i].get_center().x else -1)
 				else:
 					_choose(i)
@@ -343,9 +362,10 @@ func _adjust(d: int) -> void:
 		_adjust_online(_items[_cursor][0], d)
 		return
 	match _items[_cursor][0]:
-		"music", "sfx":
+		"music", "sfx", "speed":
 			var k: String = _items[_cursor][0]
-			main.settings[k] = clampi(main.settings[k] + d, 0, 10)
+			var s: Dictionary = SLIDERS[k]
+			main.settings[k] = clampi(main.settings[k] + d * s.step, s.from, s.to)
 			main.apply()
 		"fullscreen": main.toggle_fullscreen()
 		"wins": _wins = clampi(_wins + d, 1, 15)
@@ -365,6 +385,17 @@ func _adjust(d: int) -> void:
 		_: return
 	Sound.play("ui_move", -6.0)
 	_build_items()
+
+
+## Sets a slider to where the mouse is.
+func _slide_to(id: String, x: float) -> void:
+	var s: Dictionary = SLIDERS[id]
+	var k := clampf((x - size.x * 0.5 - SLIDER_X) / SLIDER_W, 0.0, 1.0)
+	var value := clampi(snappedi(int(lerpf(s.from, s.to, k) + 0.5), s.step), s.from, s.to)
+	if value != main.settings[id]:
+		main.settings[id] = value
+		main.apply()
+		Sound.play("ui_move", -6.0)
 
 
 func _adjust_online(id: String, d: int) -> void:
@@ -468,7 +499,9 @@ func _start() -> void:
 func _process(dt: float) -> void:
 	size = get_viewport_rect().size
 	_place_edit()
-	_age += dt / maxf(0.05, Engine.time_scale)
+	var real := dt / maxf(0.05, Engine.time_scale)
+	_age += real
+	_tick_intro(real)
 	queue_redraw()
 
 
@@ -507,7 +540,10 @@ func _draw() -> void:
 		"pause":
 			_draw_simple("PAUSED")
 			_write(Vector2(size.x * 0.5, 330), fight.level_title() if is_instance_valid(fight) else "", 40, PAPER)
-		"options": _draw_simple("OPTIONS")
+		"options":
+			_draw_simple("OPTIONS")
+			if Net.online() and _items[_cursor][0] == "speed":
+				_write(Vector2(size.x * 0.5, 920), "Online, the host's speed counts for everyone", 32, PAPER)
 		"results": _draw_results()
 		"controls": _draw_controls()
 		"online", "join", "wait": _draw_online()
@@ -554,6 +590,9 @@ func _menu(x: float, y: float, px := 64, gap := 88.0, align := HORIZONTAL_ALIGNM
 	for i in _items.size():
 		var on := i == _cursor
 		var s: String = _items[i][1]
+		if SLIDERS.has(_items[i][0]):
+			_draw_slider(_items[i][0], s, y + i * gap, px, gap, on)
+			continue
 		var p := px + (10 if on else 0)
 		var w := _big.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, p).x
 		var at := Vector2(x + (sin(_age * 7.0) * 3.0 if on else 0.0), y + i * gap)
@@ -563,6 +602,27 @@ func _menu(x: float, y: float, px := 64, gap := 88.0, align := HORIZONTAL_ALIGNM
 		if on:
 			_panel(r, Color(1, 1, 1, 0.14), 10)
 		_write(at, s, p, PAPER if on else Color(0.95, 0.92, 1, 0.92), _big, align)
+
+
+func _draw_slider(id: String, label: String, y: float, px: int, gap: float, on: bool) -> void:
+	var s: Dictionary = SLIDERS[id]
+	var mid := size.x * 0.5
+	var r := Rect2(mid - 560, y - gap * 0.72, 1120, gap * 0.94)
+	_rects.append(r)
+	if on:
+		_panel(r, Color(1, 1, 1, 0.14), 10)
+	var tint := PAPER if on else Color(0.95, 0.92, 1, 0.92)
+	_write(Vector2(mid + SLIDER_X - 50, y), label, px, tint, _big, HORIZONTAL_ALIGNMENT_RIGHT)
+	var k := inverse_lerp(s.from, s.to, main.settings[id])
+	var at := Vector2(mid + SLIDER_X, r.get_center().y)
+	_panel(Rect2(at - Vector2(0, 7), Vector2(SLIDER_W, 14)), Color(INK, 0.9), 7)
+	if k > 0.03:
+		_panel(Rect2(at - Vector2(0, 7), Vector2(SLIDER_W * k, 14)), GOLD, 7)
+	if id == "speed":
+		# The normal speed is marked, so it is easy to go back to.
+		draw_rect(Rect2(at + Vector2(SLIDER_W * inverse_lerp(s.from, s.to, 100) - 2, -20), Vector2(4, 40)), Color(PAPER, 0.5))
+	draw_circle(at + Vector2(SLIDER_W * k, 0), 21 if on else 17, PAPER)
+	_write(Vector2(at.x + SLIDER_W + 45, y), "%d%s" % [main.settings[id], "%" if id == "speed" else ""], int(px * 0.8), tint, _big, HORIZONTAL_ALIGNMENT_LEFT)
 
 
 ## Closes up when there are too many rows for the space down to the bottom.
@@ -704,6 +764,74 @@ func _draw_controls() -> void:
 	_menu(size.x * 0.5, 1010, 54, 76)
 
 
+# ---- the start of a round --------------------------------------------------
+
+func _tick_intro(real: float) -> void:
+	if fight == null or not is_instance_valid(fight) or get_tree().paused:
+		return
+	_intro += real
+	_count_age += real
+	var id := [fight.get_instance_id(), fight.epoch]
+	if fight.count > 0 and id != _intro_of:
+		_intro_of = id
+		_intro = 0.0
+	if fight.count != _count:
+		_count = fight.count
+		_count_age = 0.0
+
+
+## Whether someone at this computer plays this fighter.
+func _is_mine(f: Fighter) -> bool:
+	if f.index >= fight.roster.size() or not fight.players.has(f):
+		return false
+	var r: Dictionary = fight.roster[f.index]
+	return r.device != null and (not Net.online() or r.get("peer", 1) == multiplayer.get_unique_id())
+
+
+## Counts down, and shows everyone at this computer where they are.
+func _draw_intro() -> void:
+	if _intro_of != [fight.get_instance_id(), fight.epoch]:
+		return
+	var fade := 1.0 if fight.count > 0 else clampf(1.0 - _count_age / 0.8, 0.0, 1.0)
+	if fade <= 0.0:
+		return
+	var mine := fight.players.filter(func(f: Fighter) -> bool: return f.alive() and _is_mine(f))
+	for f: Fighter in mine:
+		_show_where(fight.camera.unproject_position(f.center()), f.color.lightened(0.15), fade, mine.size() == 1)
+	var at := Vector2(size.x * 0.5, size.y * 0.56)
+	var pop := 1.0 + 0.6 * pow(maxf(0.0, 1.0 - _count_age * 4.0), 2.0)
+	if fight.count > 0:
+		_write(at + Vector2(0, 60 * pop), str(fight.count), int(230 * pop), Color(GOLD, clampf(_count_age * 8.0, 0.0, 1.0)), _big, HORIZONTAL_ALIGNMENT_CENTER, 0.09)
+	else:
+		_write(at + Vector2(0, 50 * pop), "FIGHT!", int(190 * pop), Color(PAPER, fade), _big, HORIZONTAL_ALIGNMENT_CENTER, 0.09)
+
+
+## A light from above, rings that close in and an arrow, all in the player's colour.
+func _show_where(p: Vector2, tint: Color, fade: float, alone: bool) -> void:
+	var t := _intro
+	if alone:
+		# The rest of the screen goes dark for a moment, around a circle that closes in on them.
+		var shut := ease(clampf(t / 0.8, 0.0, 1.0), 0.3)
+		var dark := 0.5 * clampf(t * 4.0, 0.0, 1.0) * clampf((2.2 - t) * 1.6, 0.0, 1.0)
+		if dark > 0.0:
+			var hole := lerpf(1100.0, 125.0, shut)
+			draw_arc(p, hole + 1500.0, 0, TAU, 96, Color(INK, dark), 3000.0, true)
+	var glow := Color(tint, 0.34 * fade)
+	var none := Color(tint, 0.0)
+	for side: float in [-1.0, 1.0]:
+		draw_polygon([Vector2(p.x, 0), Vector2(p.x + side * 26, 0), Vector2(p.x + side * 62, p.y + 45), Vector2(p.x, p.y + 45)], [glow, none, none, glow])
+	for i in 3:
+		var k := (t - 0.1 - i * 0.22) / 0.75
+		if k > 0.0 and k < 1.0:
+			draw_arc(p, lerpf(620.0, 58.0, ease(k, 0.4)), 0, TAU, 72, Color(tint, k * fade), 5.0 + 5.0 * k, true)
+	draw_arc(p, 58.0 + 5.0 * sin(t * 8.0), 0, TAU, 48, Color(tint, fade * clampf(t - 0.6, 0.0, 1.0)), 6.0, true)
+	var tip := p - Vector2(0, 82 + 16.0 * absf(sin(t * 5.0)))
+	for grow: float in [7.0, 0.0]:
+		var c := Color(INK if grow > 0.0 else tint, fade)
+		draw_colored_polygon([tip + Vector2(0, grow * 1.6), tip + Vector2(-30 - grow * 1.4, -34 - grow), tip + Vector2(30 + grow * 1.4, -34 - grow)], c)
+		draw_rect(Rect2(tip + Vector2(-12 - grow, -66 - grow), Vector2(24 + grow * 2, 33 + grow)), c)
+
+
 func _life_line(p: Vector2, f: Fighter) -> void:
 	draw_rect(Rect2(p - Vector2(28, 3), Vector2(56, 6)), Color(INK, 0.6))
 	draw_rect(Rect2(p - Vector2(28, 3), Vector2(56 * f.hp / f.max_hp, 6)), f.color)
@@ -744,8 +872,8 @@ func _draw_hud() -> void:
 		var p := cam.unproject_position(c + Vector3(0, 1.15 * f.size, 0))
 		if f.alive():
 			var human: bool = f.index < fight.roster.size() and fight.roster[f.index].device != null
-			if human and screen == "hud" and (fight.round_time < 3.0 or p != p.clamp(Vector2.ZERO, size)):
-				# Who is who, for the first few seconds or when off screen.
+			if human and screen == "hud" and (fight.count > 0 and not _is_mine(f) or p != p.clamp(Vector2.ZERO, size)):
+				# Where the friends start, and anyone who is off screen.
 				var q := p.clamp(Vector2(50, 60), size - Vector2(50, 60))
 				draw_colored_polygon([q + Vector2(-9, -12), q + Vector2(9, -12), q], f.color)
 			if _lag_hp.get(f, f.hp) != f.hp:
@@ -790,6 +918,8 @@ func _draw_hud() -> void:
 				_panel(Rect2(bar.position, Vector2(maxf(20.0, bar.size.x * g.hp / g.max_hp), bar.size.y)), GOLD if g.hp > g.max_hp * 0.3 or fmod(_age, 0.4) < 0.25 else Color(1, 0.2, 0.2), 10)
 		if fight.hud_tip != "":
 			_write(Vector2(size.x * 0.5, 100 + row * 88), fight.hud_tip, 32, PAPER)
+	if screen == "hud":
+		_draw_intro()
 	if fight.banner != "" and fight.banner_age < 1.5 and screen == "hud":
 		var t := fight.banner_age
 		var tint := fight.banner_color

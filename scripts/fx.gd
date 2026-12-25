@@ -6,10 +6,14 @@ var shake := 0.0
 var stage: Node3D
 var font: Font = preload("res://fonts/LilitaOne.ttf")
 
-## How fast the whole game runs. The movement was tuned in steps of 1/120 s, so to change the pace, change
-## physics_ticks_per_second in project.godot along with it: 106 / 120. Then every step stays as it was, and
-## fighters jump just as far, only slower.
-const PACE := 106.0 / 120.0
+## The movement was tuned in steps of 1/120 s. set_speed() changes the clock and the number of steps together,
+## so every step stays as it was, and fighters jump just as far at any speed.
+const STEPS := 120.0
+## Steps per second at the normal speed. The same as physics_ticks_per_second in project.godot.
+const NORMAL := 106.0
+
+## How fast game time runs compared to real time.
+var pace := NORMAL / STEPS
 
 var _slow_until := 0
 var _slow_scale := 1.0
@@ -23,7 +27,7 @@ func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * (1.2 + shake * 3.5))
 	if get_tree().paused:
 		return
-	Engine.time_scale = PACE * (_slow_scale if Time.get_ticks_msec() < _slow_until else 1.0)
+	Engine.time_scale = pace * (_slow_scale if Time.get_ticks_msec() < _slow_until else 1.0)
 
 
 func add_shake(amount: float) -> void:
@@ -40,9 +44,16 @@ func slow(seconds: float, scale := 0.05) -> void:
 	_slow_scale = scale
 
 
+## Sets how fast the whole game runs, where 100 is normal.
+func set_speed(percent: int) -> void:
+	var steps := roundi(NORMAL * percent / 100.0)
+	pace = steps / STEPS
+	Engine.physics_ticks_per_second = steps
+
+
 func reset() -> void:
 	_slow_until = 0
-	Engine.time_scale = PACE
+	Engine.time_scale = pace
 	shake = 0.0
 
 

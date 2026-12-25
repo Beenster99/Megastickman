@@ -42,15 +42,18 @@ func _ready() -> void:
 		add_child(load("res://scripts/flowtest.gd").new())
 		return
 	if opt.has("levels"):
+		Fight.skip_countdown = true
 		set_physics_process(false)
 		set_process(false)
 		add_child(load("res://scripts/leveltest.gd").new())
 		return
 	if opt.has("cooptest"):
+		Fight.skip_countdown = true
 		set_physics_process(false)
 		set_process(false)
 		add_child(load("res://scripts/cooptest.gd").new())
 		return
+	Fight.skip_countdown = not opt.has("countdown")
 	seed(int(opt.seed))
 	if opt.has("candidates"):
 		set_physics_process(false)
@@ -69,6 +72,9 @@ func _ready() -> void:
 	var roster: Array = main._bots(int(opt.bots))
 	for r: Dictionary in roster:
 		r.skill = float(opt.skill)
+	# "--humans=2" gives the first two fighters to the keyboard, to see what players see.
+	for i in int(opt.get("humans", "0")):
+		roster[i].device = [HumanBrain.MOUSE, HumanBrain.ARROWS][i]
 	if opt.arena != "":
 		for id: String in Arena.ARENAS.keys():
 			if id != opt.arena:

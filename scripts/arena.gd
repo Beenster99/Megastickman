@@ -829,6 +829,14 @@ func _process(_dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if remote:
 		return
+	var fight := get_parent() as Fight
+	if fight and fight.countdown > 0.0:
+		# Everything in its starting place, and belts that carry nobody off yet.
+		_animate(0.0)
+		scenery.animate(dt)
+		for s in _belts:
+			(s.body as StaticBody3D).constant_linear_velocity.x = 0.0
+		return
 	_tick_groups(dt)
 	var was := gravity
 	_animate(dt)

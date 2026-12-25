@@ -502,7 +502,8 @@ func _physics_process(dt: float) -> void:
 		return
 	_snap_tick += 1
 	_snap_clock += dt
-	if _snap_tick % 2:
+	# Every second step, or every step when the game is set to run slowly.
+	if _snap_tick % 2 and Engine.physics_ticks_per_second > 80:
 		return
 	var fight: Fight = main.fight
 	var peers := _live_peers()
