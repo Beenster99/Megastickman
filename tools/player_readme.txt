@@ -28,6 +28,11 @@ Bullets    The row of cartridges over your head is what is left in the gun.
 
 The moves are listed in the game under HOW TO FIGHT.
 
+LEVELS
+There are 100 numbered levels that get harder, endless random ones, and ten
+handmade arenas. Pick them with LEVELS in the lobby, and START AT LEVEL to skip
+ahead.
+
 CO-OP MODES
 Survival           Endless waves, with a giant boss every fifth wave.
 Golden Chicken     Guard the chicken from the foxes. It lays weapons.
