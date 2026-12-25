@@ -317,6 +317,11 @@ func _on_died(f: Fighter, killer: Fighter) -> void:
 				drop_item("heal", f.center() + Vector3(0, 1, 0))
 		rules.died(f, killer)
 		return
+	_check_round()
+
+
+## Ends a versus round once no more than one fighter is left.
+func _check_round() -> void:
 	if not live:
 		return
 	var left: Array[Fighter] = []
@@ -344,7 +349,9 @@ func _new_round() -> void:
 		return
 	if level_title() != "":
 		say(level_title())
-	wait(0.45, func() -> void: live = true)
+	wait(0.45, func() -> void:
+		live = true
+		_check_round())  # somebody may be out already
 
 
 func _end_round() -> void:

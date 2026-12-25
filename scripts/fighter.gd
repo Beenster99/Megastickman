@@ -1268,8 +1268,10 @@ func respawn(at: Vector3) -> void:
 	for b in limbs:
 		b.collision_mask = 0
 	_muscle.fill(1.0)
+	# Or they would fall through every platform they had been under. A copy of the
+	# keys, because going through the dictionary itself never ends once a body in
+	# it has been freed, as those of the last arena have.
 	for body: Variant in _oneway_ignored.keys():
-		# Or they would fall through every platform they had been under.
 		if is_instance_valid(body):
 			mover.remove_collision_exception_with(body)
 	_oneway_ignored.clear()
