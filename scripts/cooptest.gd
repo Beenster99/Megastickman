@@ -138,6 +138,17 @@ func _loot_on_a_rope() -> void:
 	await _wait(0.5)
 	_check("swings with the loot", a.state == Fighter.SWING and a.weapon == "loot", [a.state, a.weapon])
 
+	var b := fight.players[1]
+	b.respawn(Vector3(0, 0.05, 0))
+	a.respawn(Vector3(-1, 0.05, 0))
+	b.team = 1
+	a.face = 1.0
+	a._start("swing")
+	a.lose_weapon()
+	var before := b.hp
+	await _wait(0.6)
+	_check("a swing whose loot is gone hits nobody", b.hp == before and a.state == Fighter.FREE, [before - b.hp, a.state])
+
 
 func _way_back_up() -> void:
 	await _start("climb", "")
