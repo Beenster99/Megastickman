@@ -17,6 +17,12 @@ var _lengths: Array[float] = []
 var _next_shot := 0.0
 var _shot_no := 0
 var _worst := 0.0
+var _wave := 0
+var _packer := Replica.new()
+var _picture := 0
+var _most := 0
+var _story := {}
+var _wave_at := 0.0
 var stats := {"deaths": 0, "falls": 0, "hits": 0, "rounds": 0, "verdicts": {}}
 ## How often the level itself did something, by name.
 var used := {}
@@ -192,6 +198,27 @@ func _physics_process(dt: float) -> void:
 				_worst = stretch
 				if stretch > 1.2:
 					print("STRETCH %.2f limb %d state %d t %.2f" % [stretch, i, f.state, _t])
+	if opt.has("immortal"):
+		for f in fight.players:
+			f.hp = f.max_hp
+	if opt.has("foes") and fight.live and fight.rules:
+		# A steady crowd, for timing.
+		fight.rules._to_spawn.clear()
+		if fight.standing(false) < int(opt.foes):
+			fight.spawn_enemy(["thug", "ninja", "gunner", "bruiser"].pick_random(), 5)
+	if opt.has("verbose"):
+		# The last places each fighter stood, and what it was doing.
+		for f in fight.fighters:
+			var now := "%s(%.0f,%.0f)" % [["free", "attack", "stun", "ragdoll", "hold", "held", "dodge", "dead", "hang", "clamber", "swing"][f.state] + ("" if f.on_floor else "^"), f.center().x, f.center().y]
+			var past: Array = _story.get_or_add(f, [])
+			if past.is_empty() or past[-1].get_slice("(", 0) != now.get_slice("(", 0):
+				past.append(now)
+				if past.size() > 9:
+					past.pop_front()
+	if fight.wave != _wave:
+		print("WAVE %d after %.1f s" % [fight.wave, _t - _wave_at])
+		_wave = fight.wave
+		_wave_at = _t
 	_watch_level(fight.arena)
 	if opt.has("empty"):
 		fight._drop_wait = 9.0
@@ -210,6 +237,9 @@ func _physics_process(dt: float) -> void:
 		_round = fight.round_no
 		_lengths.append(snappedf(_round_len, 0.1))
 	_round_len = fight.round_time
+	if fight.arena and Engine.get_physics_frames() % 30 == 0:
+		_picture = maxi(_picture, _packer.pack(fight, 1, 0.0).size())
+		_most = maxi(_most, fight.standing(false))
 	if fmod(_t, 5.0) < dt:
 		print("t=%.0f %s round=%d wave=%d alive=%d stats=%s stretch=%.2f fps=%d phys=%.2fms nodes=%d draws=%d" % [_t, fight.arena.id, fight.round_no, fight.wave,
 			fight.fighters.filter(func(f: Fighter) -> bool: return f.alive()).size(), stats, _worst, Engine.get_frames_per_second(),
@@ -225,7 +255,7 @@ func _physics_process(dt: float) -> void:
 					f.velocity().x, f.velocity().y, f.hp, f.on_floor, f.ctl.move, f.weapon])
 	if _t > float(opt.seconds):
 		print("LEVEL ", fight.arena.id, " ", used)
-		print("DONE ", stats, " rounds ", _lengths, " coop ", opt.coop, " ", main.fight.hud_left, " over ", main.fight.over, " wave ", main.fight.wave, " score ", main.fight.score)
+		print("DONE ", stats, " rounds ", _lengths, " coop ", opt.coop, " ", main.fight.hud_left, " over ", main.fight.over, " wave ", main.fight.wave, " score ", main.fight.score, " most foes ", _most, " biggest picture ", _picture, " bytes")
 		get_tree().quit()
 
 
@@ -272,4 +302,4 @@ func _on_died(f: Fighter, killer: Fighter) -> void:
 	if f.center().y < -8.0:
 		stats.falls += 1
 	if opt.has("verbose"):
-		print("  %.1f %s killed by %s" % [_t, f.title, killer.title if killer else "nobody"])
+		print("  %.1f %s killed by %s at (%.0f, %.0f) %s" % [_t, f.title, killer.title if killer else "nobody", f.center().x, f.center().y, _story.get(f, "")])
