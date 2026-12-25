@@ -113,6 +113,12 @@ class ChickenBrain extends AiBrain:
 		if f.state == Fighter.HELD:
 			c.jump = randf() < 0.12
 			return
+		if f.state in [Fighter.HANG, Fighter.CLAMBER]:
+			c.move.y = 1.0
+			return
+		if f.state == Fighter.SWING:
+			_swing(f, c, Vector3.ZERO)
+			return
 		var scare := INF
 		var from := 0.0
 		for o in fight.fighters:

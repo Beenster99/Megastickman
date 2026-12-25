@@ -103,7 +103,15 @@ func _check_top() -> void:
 
 
 func way_back() -> Vector3:
-	return Vector3(0, fight.arena.lava_y + 8.0, 0)
+	# Over the lowest thing to stand on that will stay clear of the lava for a while.
+	var best := Vector3(0, fight.arena.lava_y + 8.0, 0)
+	var low := INF
+	for s in fight.arena.surfaces:
+		var t := fight.arena.top_of(s)
+		if t > fight.arena.lava_y + 5.0 and t < low:
+			low = t
+			best = Vector3(fight.arena.center_x(s), t + 1.5, 0)
+	return best
 
 
 func errand(f: Fighter) -> Variant:

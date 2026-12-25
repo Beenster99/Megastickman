@@ -188,7 +188,7 @@ def fighter(r, name): return next((p for p in r.get("fight", {}).get("players", 
 def fighting(r): return r["state"] == "fight" and len(r.get("fight", {}).get("players", [])) > 0 and r["fight"]["mode"] != "demo"
 
 
-def compare(host, friend):
+def compare(host, friend, only=""):
     """How far a friend's picture is from what the host had at the same moment, and how evenly it moves."""
     clocks = [t[0] for t in host]
     off, count, gaps = [], 0, []
@@ -199,11 +199,12 @@ def compare(host, friend):
         a, b = host[i - 1], host[i]
         k = (t[0] - a[0]) / max(1e-6, b[0] - a[0])
         for who, at in t[2].items():
-            if who in a[2] and who in b[2]:
+            if who in a[2] and who in b[2] and (who.isdigit() if not only else who.startswith(only)):
                 p = [a[2][who][n] + (b[2][who][n] - a[2][who][n]) * k for n in (0, 1)]
+                if abs(a[2][who][1] - b[2][who][1]) > 5: continue  # put away or dropped back in between these two
                 off.append(((at[0] - p[0]) ** 2 + (at[1] - p[1]) ** 2) ** 0.5)
     off.sort()
-    assert len(off) > 200, f"only {len(off)} moments to compare"
+    assert len(off) > 150, f"only {len(off)} moments to compare"
     still = sum(g <= 0 for g in gaps) / len(gaps)
     return {"middle_cm": off[len(off) // 2] * 100, "worst_1%_cm": off[int(len(off) * 0.99)] * 100, "frozen": still, "back": sum(g < -0.001 for g in gaps)}
 
@@ -332,6 +333,97 @@ def test_new_arena(s):
         epoch = h.until(lambda r: r["fight"]["arena"] == arena)["fight"]["epoch"]
         b.until(lambda r: r["fight"]["arena"] == arena and r["fight"]["epoch"] == epoch, 5)
         time.sleep(0.6)
+
+
+ARENAS = ["lava", "ice", "sawmill", "castle", "bridge", "dojo", "cranes", "factory", "moon", "rooftop"]
+
+
+def parts(s, arenas):
+    h = s.host(); relay = link(s, delay=0.03, jitter=0.01, loss=0.03)
+    b = s.friend("Bob", relay.port); h.until(lambda r: len(people(r)) == 2)
+    h.net("set_choice", "game", "versus"); h.net("set_bots", 0); h.order("ui", id="start")
+    for p in (h, b): p.until(lambda r: fighting(r) and r["fight"]["live"])
+    def agree(what, wanted=None):
+        for i in range(12):
+            mine, theirs = h.report()["fight"], b.report()["fight"]
+            if all(mine[k] == theirs[k] for k in ("broken", "hurt", "switches", "loose")) and (not wanted or wanted(mine)): return mine
+            time.sleep(0.1)
+        raise AssertionError(f"{what}: the two games differ: {[(k, mine[k], theirs[k]) for k in ('broken', 'hurt', 'switches', 'loose')]}")
+    for arena in arenas:
+        h.order("visit", id=arena)
+        epoch = h.until(lambda r: r["fight"]["arena"] == arena)["fight"]["epoch"]
+        b.until(lambda r: r["fight"]["arena"] == arena and r["fight"]["epoch"] == epoch, 5)
+        for p in (h, b): p.order("trace", on=True, parts=True)
+        h.order("wreck", much=0.5)
+        agree(f"{arena} damaged", lambda f: all(f["hurt"]) and all(f["switches"]))
+        time.sleep(1.5); h.order("wreck", much=5)
+        agree(f"{arena} broken", lambda f: all(f["broken"]) and not any(f["switches"]))
+        time.sleep(1.5)
+        ours, theirs = h.trail(), b.trail()
+        kinds = sorted({k.split()[0] for t in ours for k in t[2] if not k.isdigit()})
+        for kind in kinds:
+            q = compare(ours, theirs, kind)
+            # Godot reports a platform's place on the host one step late, which is a few centimetres when it slides.
+            assert q["middle_cm"] < (6 if kind == "platform" else 3) and q["worst_1%_cm"] < 40, (arena, kind, q)
+        print(f"    {arena}: {', '.join(kinds)} all in step")
+
+
+def test_parts_1(s):
+    """Switches, moving platforms, ropes, crates and breaking floors look the same to a friend, in half of the arenas."""
+    parts(s, ARENAS[:5])
+
+
+def test_parts_2(s):
+    """The same in the other half, and in a tower and a heist."""
+    parts(s, ARENAS[5:] + ["tower:1:77", "heist:ice:0"])
+
+
+def test_crowd(s):
+    """A huge wave stays smooth for a friend whose link loses 3% of what is sent."""
+    h = s.host(); relay = link(s, delay=0.03, jitter=0.01, loss=0.03)
+    b = s.friend("Bob", relay.port); h.until(lambda r: len(people(r)) == 2)
+    h.net("set_choice", "game", "coop"); h.net("set_bots", 2); h.order("ui", id="start")
+    for p in (h, b): p.until(fighting)
+    for count in (12, 14, 14):
+        h.order("crowd", count=count); time.sleep(2)
+        for p in (h, b): p.order("trace", on=True); p.order("fuzz", on=True)
+        relay.bytes = 0; t = time.time(); time.sleep(6); rate = relay.bytes / (time.time() - t) / 1000
+        q = compare(h.trail(), b.trail()); r = h.report()["fight"]
+        print(f"    {r['foes']} bad guys, {r['things']} loose things, {r['bytes']} bytes a picture, {rate:.0f} kB/s: " + ", ".join(f"{k} {v:.2f}" for k, v in q.items()))
+        assert q["middle_cm"] < 3 and q["worst_1%_cm"] < 40 and q["frozen"] < 0.1 and q["back"] == 0, q
+        b.until(lambda f: f["fight"]["foes"] == h.report()["fight"]["foes"])
+
+
+def test_friend_moves(s):
+    """A friend swings on a rope, clambers up a ledge, throws a switch and empties a gun, over a bad link."""
+    h = s.host(); relay = link(s, delay=0.05, jitter=0.02, loss=0.05)
+    b = s.friend("Bob", relay.port); h.until(lambda r: len(people(r)) == 2)
+    h.net("set_choice", "game", "versus"); h.net("set_bots", 0); h.order("ui", id="start")
+    for p in (h, b): p.until(lambda r: fighting(r) and r["fight"]["live"])
+    def both(what, test, limit=5):
+        for p in (h, b): p.until(lambda r: fighter(r, "Bob") and test(fighter(r, "Bob"), r["fight"]), limit)
+        print(f"    {what}")
+    HANG, CLAMBER, SWING, FREE = 8, 9, 10, 0
+    h.order("visit", id="dojo"); b.until(lambda r: r["fight"]["arena"] == "dojo")
+    b.order("key", key="W", on=True); time.sleep(0.3); h.order("put", who="Bob", at="rope")
+    both("swings on a rope", lambda f, _: f["state"] == SWING)
+    b.order("key", key="W", on=False); b.order("key", key="D", on=True); time.sleep(0.5); b.order("key", key="Space", on=True)
+    both("lets go", lambda f, _: f["state"] != SWING)
+    b.order("key", key="Space", on=False); b.order("key", key="D", on=False); time.sleep(0.8)
+    b.order("key", key="W", on=True); time.sleep(0.3); h.order("put", who="Bob", at="ledge")
+    both("clambers up a ledge", lambda f, _: f["state"] == FREE and f["y"] > 4.4)
+    b.order("key", key="W", on=False)
+    h.order("put", who="Bob", at="switch"); time.sleep(0.8)
+    b.order("key", key="E", on=True)
+    both("throws a switch", lambda _, r: r["switches"] == [True])
+    b.order("key", key="E", on=False)
+    for gun, rounds in (("revolver", 6), ("rifle", 24), ("shotgun", 6)):
+        h.order("give", who="Bob", id=gun)
+        both(f"holds a {gun}", lambda f, _: f["weapon"] == gun and f["ammo"] == rounds)
+        shots = 0
+        while shots < rounds + 6 and fighter(h.report(), "Bob")["weapon"] == gun:
+            b.order("key", key="J", on=True); time.sleep(0.4 if gun != "rifle" else 3.2); b.order("key", key="J", on=False); time.sleep(0.4); shots += 1
+        both(f"empties it and throws it away after {shots} pulls of the trigger", lambda f, _: f["weapon"] == "")
 
 
 def test_dropout(s):

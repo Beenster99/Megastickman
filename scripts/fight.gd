@@ -120,7 +120,7 @@ func _ready() -> void:
 
 func wait(seconds: float, then: Callable) -> void:
 	get_tree().create_timer(seconds, false, false, true).timeout.connect(func() -> void:
-		if is_inside_tree() and not is_queued_for_deletion():
+		if is_inside_tree() and not is_queued_for_deletion() and then.is_valid():
 			then.call())
 
 
@@ -360,10 +360,8 @@ func line_up_players() -> void:
 		if f.is_down():
 			_carry_to(f, spots[i] + Vector3(0, 2, 0))
 		else:
-			f._release()
-			f.mover.global_position = spots[i]
-			f.mover.velocity = Vector3.ZERO
-			f._snap_to_pose()
+			# Whatever they were hanging from stayed behind.
+			f.respawn(spots[i])
 		f._oneway_ignored.clear()
 
 
