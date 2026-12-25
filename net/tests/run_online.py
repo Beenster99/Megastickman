@@ -378,6 +378,11 @@ def test_parts_2(s):
     parts(s, ARENAS[5:] + ["tower:1:77", "heist:ice:0"])
 
 
+def test_parts_3(s):
+    """The same in levels that every computer builds by itself from a number."""
+    parts(s, ["level:1", "level:25", "level:50", "level:75", "level:100", "wild:1234", "wild:777"])
+
+
 def test_crowd(s):
     """A huge wave stays smooth for a friend whose link loses 3% of what is sent."""
     h = s.host(); relay = link(s, delay=0.03, jitter=0.01, loss=0.03)
