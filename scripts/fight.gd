@@ -120,7 +120,7 @@ func _ready() -> void:
 
 func wait(seconds: float, then: Callable) -> void:
 	get_tree().create_timer(seconds, false, false, true).timeout.connect(func() -> void:
-		if is_inside_tree() and not is_queued_for_deletion():
+		if is_inside_tree() and not is_queued_for_deletion() and then.is_valid():
 			then.call())
 
 
