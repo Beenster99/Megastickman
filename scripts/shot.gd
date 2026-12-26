@@ -58,7 +58,8 @@ func _ready() -> void:
 	add_child(_model)
 	match kind:
 		"bullet":
-			Weapons.box(_model, Vector3(0.6, 0.075, 0.075), Color(1, 0.9, 0.45), Vector3(-0.2, 0, 0), Vector3.ZERO, 1.5)
+			Weapons.box(_model, Vector3(0.75, 0.085, 0.085), Color(1, 0.93, 0.6), Vector3(-0.2, 0, 0), Vector3.ZERO, 1.8)
+			Weapons.box(_model, Vector3(1.1, 0.04, 0.04), Color(1, 0.6, 0.2), Vector3(-1.0, 0, 0), Vector3.ZERO, 1.2)
 		"rocket":
 			Weapons.tube(_model, 0.1, 0.5, Color(0.9, 0.9, 0.95), Vector3.ZERO)
 			Weapons.tube(_model, 0.1, 0.2, Color(0.95, 0.2, 0.2), Vector3(0.34, 0, 0), 0.0)
@@ -178,6 +179,10 @@ func _strike(f: Fighter, at: Vector3, limb: int) -> bool:
 	var verdict := f.take_hit({"from": shooter, "damage": def.damage * (shooter.power if shooter else 1.0),
 		"knock": Vector2(dir.x * k, dir.y * k + k * 0.35), "launch": kind in ["glove", "saw", "banana"],
 		"pos": at, "limb": limb, "kind": "shot", "sfx": {"glove": "bat", "saw": "fish", "banana": "slip"}.get(kind, "hit_body")})
+	if kind == "bullet" and verdict == "hit":
+		# Out of the other side.
+		Fx.burst(Vector3(at.x, at.y, 0.4), f.color, 3 + int(def.damage * 0.35), 9.0 + k * 0.6, 0.085, dir, 24.0, 0.5, 20.0, true)
+		Fx.spark(at, -dir, 3, 9.0, 40.0)
 	if verdict == "parry":
 		# Send it back where it came from.
 		team = f.team
@@ -238,9 +243,9 @@ func _dent(wall: Dictionary, n: Vector3) -> void:
 	stuff = wall.collider.get_meta("stuff", stuff)
 	if wall.collider.has_meta("barrel"):
 		stuff = "metal"
-	Fx.burst(wall.position, Color(1, 0.85, 0.5) if stuff == "metal" else Color(1, 0.95, 0.85), 5, 9.0, 0.045, n, 50.0, 0.22)
+	Fx.spark(wall.position, n, 9 if stuff == "metal" else 5, 14.0 if stuff == "metal" else 9.0, 48.0)
 	if stuff != "metal":
-		Fx.burst(wall.position, Color(Fx.stage.arena.scenery.tint(stuff), 0.7), 4, 3.0, 0.11, n, 50.0, 0.4, 4.0, true)
+		Fx.burst(wall.position, Color(Fx.stage.arena.scenery.tint(stuff), 0.7), 4, 3.0, 0.11, n, 50.0, 0.5, 4.0, true)
 	if stuff == "metal" and randf() < 0.3:
 		Sound.play("ricochet", -10.0, 0.12, 1.0, wall.position.x)
 	else:

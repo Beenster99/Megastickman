@@ -75,6 +75,8 @@ var replica: Replica
 var countdown := 0.0
 ## The number on the screen: 3, 2, 1, then 0 for go. Friends' screens get this one.
 var count := 0
+## Whoever was knocked out last, for the camera to go and look at.
+var focus: Fighter
 ## Tests may skip the countdown.
 static var skip_countdown := false
 ## Counts announcements, so that a friend's screen shows each one once.
@@ -87,6 +89,10 @@ var level_no := 1
 
 var _bag: Array = []
 var _drop_wait := 3.0
+## Weapons still to come at once when a map starts.
+var _opening := 0
+## Where the last few things turned up.
+var _lately: Array[Vector3] = []
 var _reviving := {}
 var _cam_at := Vector3(0, 7.8, 40)
 var _elapsed := 0.0
@@ -231,7 +237,11 @@ func build_arena(id: String) -> void:
 	arena.scenery.light(_sun, _env)
 	Sound.ambience(Arena.HOMES[arena.def.theme], arena.def.get("echo", 0.05))
 	wipe = 1.0
-	_drop_wait = 2.5
+	_drop_wait = 0.5
+	_opening = 2
+	focus = null
+	if has_node("Shells"):
+		(get_node("Shells") as Shells).clear()
 	if not remote and mode != "demo" and not skip_countdown:
 		countdown = COUNTDOWN
 		live = false
@@ -347,11 +357,11 @@ func _on_died(f: Fighter, killer: Fighter) -> void:
 				drop_item("heal", f.center() + Vector3(0, 1, 0))
 		rules.died(f, killer)
 		return
-	_check_round()
+	_check_round(f)
 
 
 ## Ends a versus round once no more than one fighter is left.
-func _check_round() -> void:
+func _check_round(last: Fighter = null) -> void:
 	if not live:
 		return
 	var left: Array[Fighter] = []
@@ -360,7 +370,10 @@ func _check_round() -> void:
 			left.append(o)
 	if left.size() <= 1 and not fighters.is_empty():
 		live = false
-		Fx.slow(0.5, 0.35)
+		if last and mode != "demo":
+			Fx.final_kill(last.net_id)
+		else:
+			Fx.slow(0.5, 0.35)
 		# Give the survivor a moment: a double K.O. is still possible.
 		wait(0.7, _end_round)
 
@@ -393,15 +406,16 @@ func _end_round() -> void:
 	if mode != "demo":
 		if winner >= 0:
 			wins[winner] += 1
+			Sound.say("winner")
 			say("%s WINS" % players[winner].title.to_upper(), COLORS[winner].lightened(0.25))
 		else:
 			say("NOBODY WINS", Color(0.9, 0.9, 0.95))
 		if winner >= 0 and wins[winner] >= target_wins:
 			over = true
-			wait(2.2, func() -> void:
+			wait(2.8, func() -> void:
 				finished.emit({"mode": mode, "winner": winner, "name": roster[winner].name, "wins": wins.duplicate()}))
 			return
-	wait(1.1, _new_round)
+	wait(2.4 if winner >= 0 and mode != "demo" else 1.1, _new_round)
 
 
 # ---- co-op -----------------------------------------------------------------
@@ -655,16 +669,61 @@ func _tick_drops(dt: float) -> void:
 		_drop_wait *= clampf(1.15 - fighters.size() * 0.03, 0.55, 1.0)
 	if get_tree().get_nodes_in_group("pickups").size() >= (8 if not rush else 12):
 		return
-	var spots := arena.spawn_points(7, _cam_at.y - 6.0)
-	var at: Vector3 = spots.pick_random()
+	if _opening > 0:
+		_opening -= 1
+		_drop_wait = 0.25 if _opening > 0 else 2.5
+		bring_in(Weapons.random_id())
+		return
 	var roll := randf()
 	var id := Weapons.random_id()
 	if roll < 0.07:
 		id = "mega"
 	elif roll < 0.14:
 		id = "heal"
-	drop_item(id, Vector3(at.x + randf_range(-1, 1), sky(), 0))
-	Sound.play("drop", -6.0)
+	bring_in(id)
+
+
+## Something turns up: out of thin air on any floor, lobbed in from the side, or now and then by parachute.
+func bring_in(id: String) -> void:
+	var at := _somewhere()
+	var roll := randf()
+	if roll < 0.2:
+		drop_item(id, Vector3(at.x, sky(), 0))
+		Sound.play("drop", -6.0)
+		return
+	if roll < 0.5:
+		var side := -1.0 if at.x < 0.0 else 1.0
+		var from := Vector3(side * (b_edge() + 1.5), at.y + randf_range(1.0, 3.0), 0)
+		var to := at + Vector3(0, 1.0, 0)
+		if get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, Layers.WORLD)).is_empty():
+			var t := clampf(from.distance_to(to) / 14.0, 0.45, 1.1)
+			drop_item(id, from, Vector2((to.x - from.x) / t, (to.y - from.y) / t + 13.0 * arena.gravity * t))
+			Sound.play("throw", -4.0, 0.06, 1.0, from.x)
+			return
+	at.y += 1.0
+	Fx.arrive(at, Color(1, 0.35, 0.9) if id == "mega" else Color(0.5, 1, 0.6) if id == "heal" else Color(1, 0.82, 0.35))
+	var here := epoch
+	wait(0.5, func() -> void:
+		if epoch == here:
+			drop_item(id, at, Vector2(0, 3.5)))
+
+
+## A safe spot on some floor, away from where things turned up lately.
+func _somewhere() -> Vector3:
+	var best := Vector3.ZERO
+	var most := -INF
+	for p in arena.spawn_points(40, _cam_at.y - 8.0 if arena.def.has("tall") else -INF):
+		var room := randf() * 7.0
+		var near := 14.0
+		for o in _lately:
+			near = minf(near, o.distance_to(p))
+		if room + near > most:
+			most = room + near
+			best = p
+	_lately.append(best)
+	if _lately.size() > 4:
+		_lately.pop_front()
+	return best
 
 
 # ---- every tick ------------------------------------------------------------
@@ -772,7 +831,10 @@ func _aim_camera(dt: float) -> void:
 	mid = mid.lerp(Vector2((b[0] + b[1]) * 0.5, mid.y + 2.0 if arena.def.has("tall") else 7.8), 0.3 if arena.def.has("tall") else 0.75)
 	mid.y -= dist * 0.03
 	var want := Vector3(mid.x, mid.y, dist)
-	var k := 1.0 - exp(-dt / maxf(0.2, Engine.time_scale) * 4.5)
+	var k := 1.0 - exp(-dt / maxf(0.02, Engine.time_scale) * 4.5)
+	if is_instance_valid(focus):
+		var c := focus.center()
+		want = Vector3(clampf(c.x, b[0], b[1]), clampf(c.y, b[2] + 1.0, b[3]) + 0.4, 17.0)
 	_cam_at = _cam_at.lerp(want, k)
 	var s := Fx.shake * Fx.shake * 0.55 + Fx.shake * 0.12
 	var t := Time.get_ticks_msec() * 0.001

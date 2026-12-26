@@ -486,7 +486,7 @@ func _physics_process(dt: float) -> void:
 	_state_time += dt
 	invincible = maxf(0.0, invincible - dt)
 	_fire_wait -= dt
-	_kick_back = maxf(0.0, _kick_back - dt * 6.0)
+	_kick_back = maxf(0.0, _kick_back - dt * 4.6)
 	_queue_time -= dt
 	_combo_time -= dt
 	_poise_time -= dt
@@ -1510,12 +1510,12 @@ func _place_weapon() -> void:
 	var d: Dictionary = Weapons.DEFS[weapon]
 	var hand := tip(Pose.FORE_F)
 	var kick: float = d.get("kick", 0.0) * _kick_back
-	var angle := atan2(_aim.y, _aim.x) + kick * 0.24 * face
+	var angle := atan2(_aim.y, _aim.x) + kick * 0.36 * face
 	if d.get("melee", false) or is_down():
 		var fore := limbs[Pose.FORE_F].global_rotation.z
 		angle = fore - PI * 0.5 + deg_to_rad(50) * face
 	else:
-		hand -= Vector3(_aim.x, _aim.y, 0) * kick * 0.13 * size
+		hand -= Vector3(_aim.x, _aim.y, 0) * kick * 0.2 * size
 	var b := Basis(Vector3.BACK, angle)
 	if face < 0.0:
 		b = b * Basis(Vector3.RIGHT, PI)
@@ -1551,8 +1551,9 @@ func _fire() -> void:
 		return
 	ammo -= 1
 	_fire_wait = d.rate
-	_muscle[Pose.FORE_F] = 0.5
-	_sway -= 34.0 * float(d.kick)
+	_muscle[Pose.FORE_F] = clampf(0.55 - 0.18 * float(d.kick), 0.2, 0.5)
+	_muscle[Pose.HEAD] = minf(_muscle[Pose.HEAD], 0.6)
+	_sway -= 85.0 * float(d.kick)
 	Sound.play(d.sfx, -1.5 if d.get("auto", false) else 0.0, 0.05, 1.0, mover.position.x)
 	var muzzle: Vector3 = (_weapon_node.get_node("Muzzle") as Node3D).global_position
 	muzzle.z = 0
@@ -1567,8 +1568,8 @@ func _fire() -> void:
 	Fx.muzzle(muzzle, a0, d.flash * size, d.get("tint", Color(1, 0.72, 0.25)), net_id)
 	if d.get("back_blast", false):
 		Fx.muzzle(from - Vector3(_aim.x, _aim.y, 0) * 0.8 * size, a0 + PI, d.flash * 0.8 * size, Color(1, 0.72, 0.25))
-	Fx.add_shake(0.03 + d.recoil * 0.022)
-	mover.velocity -= Vector3(_aim.x, _aim.y * (0.9 if not on_floor else 0.3), 0) * d.recoil / size
+	Fx.add_shake(0.05 + d.recoil * 0.034)
+	mover.velocity -= Vector3(_aim.x, _aim.y * (0.9 if not on_floor else 0.3), 0) * d.recoil * 1.2 / size
 	if state == SWING:
 		on_rope.v -= _aim.x * d.recoil * 0.35 / grip
 	for i in int(d.get("pellets", 1)):
@@ -1580,6 +1581,10 @@ func _fire() -> void:
 
 
 func _spit_shell(d: Dictionary) -> void:
+	if weapon == "revolver" and ammo <= 0:
+		# Six at once, out of the drum.
+		for i in 6:
+			Fx.shell(_weapon_node.global_position, -face, "brass")
 	if d.shell == "" and not d.rack in ["pump", "bolt"]:
 		return
 	if d.rate < 0.3:
@@ -1618,7 +1623,7 @@ func show_moment(a: Dictionary, b: Dictionary, k: float) -> void:
 	hp = a.hp * max_hp
 	ammo = a.ammo
 	_aim = Vector2.from_angle(a.aim)
-	_kick_back = maxf(0.0, _kick_back - get_process_delta_time() * 6.0)
+	_kick_back = maxf(0.0, _kick_back - get_process_delta_time() * 4.6)
 	if absf(a.size - size) > 0.03:
 		resize(a.size)
 	var held: String = Replica.KINDS[mini(a.weapon - 1, Replica.KINDS.size() - 1)] if a.weapon > 0 else ""
@@ -1818,7 +1823,7 @@ func _aim_arms(p: PackedFloat32Array) -> void:
 		p[Pose.ARM_F] = 20.0
 		p[Pose.FORE_F] = 105.0
 		return
-	var grip := a * (0.42 - _kick_back * 0.14) + Vector2(0, -0.08)
+	var grip := a * (0.42 - _kick_back * 0.26) + Vector2(0, -0.08)
 	var front := Pose.reach(grip, Pose.ARM, Pose.FORE, -1.0)
 	p[Pose.ARM_F] = front.x
 	p[Pose.FORE_F] = front.y

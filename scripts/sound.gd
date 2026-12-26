@@ -12,7 +12,7 @@ const TITLES := {
 }
 
 ## Sounds that make the music dip, and by how many decibels.
-const DUCKS := {"boom": 9.0, "bigko": 6.0, "sniper": 5.0, "shotgun": 4.0, "rail": 5.0, "slam": 4.0, "revolver": 3.0, "wave": 5.0, "blackhole": 5.0}
+const DUCKS := {"pistol": 3.0, "uzi": 2.5, "rifle": 3.0, "minigun": 3.5, "boom": 9.0, "bigko": 6.0, "sniper": 7.0, "shotgun": 6.0, "rail": 5.0, "slam": 4.0, "revolver": 5.0, "wave": 5.0, "blackhole": 5.0}
 
 var track := ""
 var _place := ""
@@ -105,6 +105,9 @@ func play(id: String, volume_db := 0.0, pitch_jitter := 0.06, pitch := 1.0, x :=
 	v.stream = stream
 	v.position = get_viewport().get_visible_rect().size * 0.5 + Vector2(clampf(x, -20.0, 20.0) * 34.0, 0)
 	v.volume_db = volume_db
+	# Everything goes deep in slow motion.
+	if Engine.time_scale < Fx.pace * 0.5 and not id.begins_with("ui_"):
+		pitch *= 0.62
 	v.pitch_scale = pitch * randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	v.play()
 	if DUCKS.has(id):
@@ -130,7 +133,7 @@ func ambience(id: String, echo := 0.06) -> void:
 
 func say(id: String) -> void:
 	Net.share(["say", id])
-	_announcer.stream = _takes("vo_" + id)[0]
+	_announcer.stream = _takes("vo_" + id).pick_random()
 	_announcer.play()
 
 

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dspx48sho47eh"
-path="res://.godot/imported/minigun_5.wav-5f748370c4e63155ff52437f3e236184.sample"
+uid="uid://csvayguc3fcsq"
+path="res://.godot/imported/kick_6.wav-68e38f4c1b2f7c0c8c0323fdb9b2c521.sample"
 
 [deps]
 
-source_file="res://audio/sfx/minigun_5.wav"
-dest_files=["res://.godot/imported/minigun_5.wav-5f748370c4e63155ff52437f3e236184.sample"]
+source_file="res://audio/sfx/kick_6.wav"
+dest_files=["res://.godot/imported/kick_6.wav-68e38f4c1b2f7c0c8c0323fdb9b2c521.sample"]
 
 [params]
 

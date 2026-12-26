@@ -69,6 +69,10 @@ func _parts(fight: Fight, id: String) -> void:
 		arena.hurt_part(part, part.max + 1.0, part.body.global_position)
 		_expect("%s: %s breaks" % [id, part.stuff], part.gone > 0.0 and part.body.collision_layer == 0)
 		_expect("%s: nobody can stand on a broken %s" % [id, part.stuff], arena.surfaces.all(func(s: Dictionary) -> bool: return s.body != part.body))
+	var floors := {}
+	for i in 60:
+		floors[roundi(fight._somewhere().y / 3.0)] = true
+	_expect("%s: guns turn up on many floors %s" % [id, floors.keys()], floors.size() >= 3)
 	await _ticks(19 * 120)
 	for part in arena.parts:
 		_expect("%s: %s grows back" % [id, part.stuff], part.gone <= 0.0 and part.hp == part.max and part.body.visible)

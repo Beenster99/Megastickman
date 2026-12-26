@@ -28,18 +28,21 @@ AMB = ROOT / "audio" / "ambience"
 
 # id: (takes, seconds, prompt, options). Options: thump = (Hz, level) adds a low kick under it,
 # drive = saturation, peak = level in dB, cut = where the rumble is filtered off, in Hz.
+# crack = a burst of bright noise on the attack, arcade = (from Hz, to Hz, seconds) of a falling
+# game console blip mixed under it.
 # Sounds in SUDDEN start on their loudest moment, whatever came before it in the take.
 SUDDEN = {"pistol", "revolver", "uzi", "rifle", "minigun", "shotgun", "sniper", "boom", "punch", "kick", "bigko", "slam", "launcher"}
 GUN = ", one single shot, close microphone, dry, powerful, action film sound design"
+BANG = ", one shot only, blockbuster action film gunshot, extremely powerful"
 ONE = ", single short sound, close, dry, no music"
 SOUNDS = {
-    "pistol": (4, 0.8, "9mm pistol gunshot" + GUN, dict(thump=(95, 0.5), drive=1.8)),
-    "revolver": (3, 1.1, "Heavy .44 magnum revolver gunshot" + GUN, dict(thump=(70, 0.8), drive=2.0)),
-    "uzi": (5, 0.5, "Submachine gun, exactly one round fired, snappy" + GUN, dict(thump=(105, 0.4), drive=1.8)),
-    "rifle": (5, 0.6, "Assault rifle, exactly one round fired, loud crack" + GUN, dict(thump=(85, 0.6), drive=2.0)),
-    "minigun": (5, 0.5, "Heavy machine gun, exactly one round fired, meaty thud" + GUN, dict(thump=(75, 0.7), drive=2.0)),
-    "shotgun": (4, 1.2, "12 gauge pump shotgun blast" + GUN, dict(thump=(60, 0.9), drive=2.2)),
-    "sniper": (3, 1.8, "High powered sniper rifle gunshot with rolling echo" + GUN, dict(thump=(55, 0.8), drive=2.0)),
+    "pistol": (4, 0.8, "Huge loud 9mm pistol bang, sharp supersonic crack, punchy low end, short boomy tail" + BANG, dict(thump=(90, 0.8), drive=2.6, crack=0.5)),
+    "revolver": (3, 1.1, "Hand cannon .44 magnum bang, thunderous boom with a sharp crack, long boomy tail" + BANG, dict(thump=(58, 1.1), drive=3.0, crack=0.6)),
+    "uzi": (4, 0.5, "Submachine gun, exactly one round, hard snappy bang" + BANG, dict(thump=(100, 0.7), drive=2.6, crack=0.45)),
+    "rifle": (4, 0.6, "Assault rifle, exactly one round, violent loud bang with a cracking snap" + BANG, dict(thump=(78, 0.9), drive=2.8, crack=0.55)),
+    "minigun": (4, 0.5, "Heavy .50 calibre machine gun, exactly one round, pounding deep bang" + BANG, dict(thump=(66, 1.0), drive=2.8, crack=0.45)),
+    "shotgun": (4, 1.2, "Sawn-off 12 gauge shotgun blast, massive explosive boom that shakes the room" + BANG, dict(thump=(50, 1.2), drive=3.2, crack=0.6)),
+    "sniper": (3, 1.6, "Anti-materiel .50 sniper rifle, gigantic cracking bang with thunder rolling away" + BANG, dict(thump=(46, 1.2), drive=3.0, crack=0.7)),
     "rocket": (3, 1.6, "Rocket launcher firing, explosive whoosh of rocket motor leaving the tube" + ONE, dict(thump=(60, 0.6), drive=1.6)),
     "launcher": (4, 0.8, "Grenade launcher firing, deep hollow metallic thoomp" + ONE, dict(thump=(65, 0.7), drive=1.5)),
     "rail": (3, 1.6, "Science fiction railgun shot, electric crack and heavy bass discharge" + ONE, dict(thump=(50, 0.7), drive=1.6)),
@@ -65,8 +68,8 @@ SOUNDS = {
     "crack": (3, 0.5, "Wood or ice cracking under strain, one sharp crack" + ONE, {}),
     "crate": (4, 0.5, "Heavy wooden crate knocked, solid thunk" + ONE, dict(cut=75)),
     "fuse": (2, 1.2, "Burning fuse hissing and sparking on an explosive barrel" + ONE, {}),
-    "punch": (8, 0.5, "Hard punch impact to the body, martial arts film, snappy with low thud" + ONE, dict(thump=(95, 0.6), drive=1.6)),
-    "kick": (5, 0.6, "Very heavy kick impact, martial arts film, deep thump and crack" + ONE, dict(thump=(70, 0.8), drive=1.8)),
+    "punch": (8, 0.5, "Retro 1990s arcade fighting game punch hit, exaggerated crunchy smack, bright and snappy" + ONE, dict(thump=(120, 0.6), drive=2.2, arcade=(520, 110, 0.11))),
+    "kick": (6, 0.6, "Retro 1990s arcade fighting game heavy kick hit, exaggerated whip crack and booming slam" + ONE, dict(thump=(75, 0.9), drive=2.4, arcade=(380, 60, 0.17))),
     "block": (4, 0.5, "Forearm blocking a punch, dull smack" + ONE, dict(cut=75)),
     "parry": (3, 0.9, "Perfect parry, bright ringing metallic ting with a whoosh" + ONE, {}),
     "guardbreak": (2, 0.9, "Guard broken, heavy crunch and shatter" + ONE, dict(thump=(65, 0.6))),
@@ -94,6 +97,7 @@ SOUNDS = {
     "bounce": (3, 0.6, "Bouncing on a big inflatable castle, rubbery boing" + ONE, dict(cut=75)),
     "sizzle": (3, 1.0, "Something dropped in lava, violent sizzle and burst of flame" + ONE, {}),
     "pickup": (2, 0.5, "Item picked up, satisfying gear rattle" + ONE, {}),
+    "arrive": (2, 0.7, "Item teleporting in with a bright electric pop, arcade game" + ONE, dict(cut=75, thump=(150, 0.4), arcade=(260, 1040, 0.12))),
     "drop": (3, 0.8, "Small parachute flapping open" + ONE, {}),
     "heal": (2, 1.0, "Health restored, warm magical shimmer rising" + ONE, {}),
     "revive": (2, 1.0, "Revived, rising power up shimmer with heartbeat" + ONE, dict(cut=75)),
@@ -118,6 +122,11 @@ LOOPS = {
     "moon": "Moon base, low electronic hum, soft radio static and airy drone, seamless ambience",
 }
 LOOP_SECONDS = 18.0
+# The announcer: (voice, words). Pitched far down, doubled and put in a stadium.
+VOICES = {
+    "winner_1": ("SOYHLrjzK2X1ezoPC6cr", "[shouting, epic fighting game announcer] WINNERRR!"),
+    "winner_2": ("nPczCjzI2devNBz1zQrb", "[shouting, epic fighting game announcer] WINNERRR!"),
+}
 
 _spent = 0
 _lock = threading.Lock()
@@ -131,6 +140,50 @@ def ledger(add=0):
             total += add
             path.write_text(json.dumps({"credits": total}))
         return total
+
+
+def speak(path, voice, words, budget):
+    if path.exists():
+        return
+    if ledger() + len(words) * 1.1 > budget:
+        print("skipped, budget reached:", path.name)
+        return
+    body = {"text": words, "model_id": "eleven_v3", "voice_settings": {"stability": 0.0, "similarity_boost": 0.8}}
+    q = urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_192",
+                               json.dumps(body).encode(), {"Content-Type": "application/json", "xi-api-key": os.environ.get("ELEVENLABS_API_KEY", "-")})
+    with urllib.request.urlopen(q, timeout=120) as r:
+        data = r.read()
+        ledger(int(r.headers.get("character-cost", len(words))))
+    path.write_bytes(data)
+
+
+def master_voice(name):
+    x = decode(RAW / f"{name}.mp3", 1)[:, 0]
+    level = np.convolve(np.abs(x), np.ones(900) / 900, "same")
+    loud = np.nonzero(level > 0.06 * level.max())[0]
+    x = x[max(0, loud[0] - 400):loud[-1] + 1500]
+
+    def lower(semitones):
+        # Slower as well as lower, like a giant.
+        k = 2 ** (semitones / 12)
+        return np.interp(np.arange(0, len(x) - 1, k), np.arange(len(x)), x)
+    deep, giant = lower(-4.0), lower(-4.35)
+    n = int(len(deep) + 1.5 * SR)
+    y = np.zeros(n)
+    y[:len(deep)] += deep
+    y[300:300 + len(giant)] += 0.7 * giant[:n - 300]
+    # A sub octave that follows the voice.
+    low = sosfiltfilt(butter(2, [70, 190], "bandpass", fs=SR, output="sos"), y)
+    bite = sosfiltfilt(butter(2, [1300, 4200], "bandpass", fs=SR, output="sos"), y)
+    y = np.tanh(2.6 * (y / np.abs(y).max() + 0.45 * low / np.abs(low).max() + 0.35 * bite / np.abs(bite).max()))
+    rng = np.random.default_rng(3)
+    t = np.arange(int(1.5 * SR)) / SR
+    room = rng.normal(size=len(t)) * np.exp(-t * 3.6)
+    room = sosfiltfilt(butter(2, [150, 4200], "bandpass", fs=SR, output="sos"), room)
+    wet = np.fft.irfft(np.fft.rfft(y, 2 * n) * np.fft.rfft(room, 2 * n))[:n]
+    y = y / np.abs(y).max() + 0.42 * wet / np.abs(wet).max()
+    y[-4000:] *= np.linspace(1, 0, 4000)
+    save((0.84 * y / np.abs(y).max())[:, None], SFX / f"vo_{name}.wav")
 
 
 def fetch(path, prompt, seconds, loop, budget):
@@ -178,6 +231,19 @@ def master(name, n, opt):
         f, k = opt["thump"]
         t = np.arange(min(len(x), int(0.28 * SR))) / SR
         x[:len(t)] += k * np.sin(2 * np.pi * (f * t + f * 0.055 * (1 - np.exp(-t / 0.02)))) * np.exp(-t / 0.07) * np.minimum(1, t / 0.0015)
+    if "crack" in opt:
+        t = np.arange(min(len(x), int(0.06 * SR))) / SR
+        hiss = np.random.default_rng(n).normal(size=len(t)) * np.exp(-t / 0.011) * np.minimum(1, t / 0.0004)
+        x[:len(t)] += opt["crack"] * hiss
+    if "arcade" in opt:
+        f0, f1, long = opt["arcade"]
+        f0 *= 2 ** ((n - 4) / 24)
+        t = np.arange(min(len(x), int(long * 2.2 * SR))) / SR
+        turn = f1 * t + (f0 - f1) * long / 3 * (1 - np.exp(-3 * t / long))
+        blip = np.sign(np.sin(2 * np.pi * turn)) * np.exp(-t / long * 1.6)
+        # Coarse steps, as an old sound chip would play it.
+        grit = np.repeat(np.random.default_rng(n).normal(size=len(t) // 7 + 1), 7)[:len(t)] * np.exp(-t / long * 3.5)
+        x[:len(t)] += 0.34 * blip + 0.22 * grit
     if "drive" in opt:
         x = np.tanh(opt["drive"] * x)
     x[:44] *= np.linspace(0, 1, 44)
@@ -221,13 +287,19 @@ def main():
     for name, prompt in LOOPS.items():
         if not want or "loop_" + name in want:
             jobs.append((RAW / f"loop_{name}.mp3", prompt, LOOP_SECONDS, True, budget))
+    voices = [v for v in VOICES if not want or v.rsplit("_", 1)[0] in want]
     if not only_master:
+        for v in voices:
+            speak(RAW / f"{v}.mp3", *VOICES[v], budget)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for job, f in [(j, pool.submit(fetch, *j)) for j in jobs]:
                 try:
                     f.result()
                 except Exception as e:
                     print("failed:", job[0].name, e, getattr(e, "read", lambda: b"")()[:200])
+    for v in voices:
+        if (RAW / f"{v}.mp3").exists():
+            master_voice(v)
     for path, *_ in jobs:
         if path.exists():
             name = path.stem

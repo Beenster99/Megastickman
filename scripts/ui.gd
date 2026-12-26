@@ -182,6 +182,8 @@ const SLIDER_X := -20.0
 const SLIDER_W := 400.0
 
 var _drag := ""
+## Black bars above and below the last knockout, from 0 to 1.
+var _bars := 0.0
 ## The start of a round: which one it is, its age, and the number shown.
 var _intro_of := []
 var _intro := 0.0
@@ -918,6 +920,11 @@ func _draw_hud() -> void:
 				_panel(Rect2(bar.position, Vector2(maxf(20.0, bar.size.x * g.hp / g.max_hp), bar.size.y)), GOLD if g.hp > g.max_hp * 0.3 or fmod(_age, 0.4) < 0.25 else Color(1, 0.2, 0.2), 10)
 		if fight.hud_tip != "":
 			_write(Vector2(size.x * 0.5, 100 + row * 88), fight.hud_tip, 32, PAPER)
+	_bars = move_toward(_bars, 1.0 if is_instance_valid(fight.focus) else 0.0, 0.05)
+	if _bars > 0.0:
+		var h := size.y * 0.1 * ease(_bars, 0.4)
+		draw_rect(Rect2(0, 0, size.x, h), INK)
+		draw_rect(Rect2(0, size.y - h, size.x, h), INK)
 	if screen == "hud":
 		_draw_intro()
 	if fight.banner != "" and fight.banner_age < 1.5 and screen == "hud":

@@ -202,6 +202,11 @@ func _physics_process(dt: float) -> void:
 			fight.spawn_players()
 	if opt.show != "":
 		fight._drop_wait = 9.0
+	if opt.has("finish") and _t > float(opt.finish) and fight.live:
+		# Everyone but the first fighter goes down, to see how a round ends.
+		for f in fight.players.slice(1):
+			f.ragdoll(Vector2(9, 9), f.center())
+			f.die(fight.players[0])
 	for f in fight.fighters:
 		if not f.died.is_connected(_on_died):
 			f.died.connect(_on_died)

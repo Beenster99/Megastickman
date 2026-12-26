@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://vuh4xdnda2kk"
-path="res://.godot/imported/rifle_5.wav-539dd299c6ef611c39433e175a5e6806.sample"
+uid="uid://bbxm2r687f6xo"
+path="res://.godot/imported/arrive_1.wav-0d863204b1e7709cacf90d651303d001.sample"
 
 [deps]
 
-source_file="res://audio/sfx/rifle_5.wav"
-dest_files=["res://.godot/imported/rifle_5.wav-539dd299c6ef611c39433e175a5e6806.sample"]
+source_file="res://audio/sfx/arrive_1.wav"
+dest_files=["res://.godot/imported/arrive_1.wav-0d863204b1e7709cacf90d651303d001.sample"]
 
 [params]
 

@@ -99,7 +99,11 @@ func _go() -> void:
 	_expect("resume", ui.screen == "hud" and not get_tree().paused)
 	for f: Fighter in main.fight.players.slice(1):
 		f.die()
-	await _real(4500)
+	await _real(2200)
+	_expect("the last knockout goes on in super slow motion", Engine.time_scale < 0.25 and main.fight.focus != null)
+	await _real(1700)
+	_expect("and then the winner is called", Engine.time_scale > 0.8 and main.fight.banner.ends_with("WINS"))
+	await _real(4000)
 	_expect("results for player 1", ui.screen == "results" and ui.result.get("winner") == 0)
 	await _tap(KEY_ENTER)
 	_expect("rematch", ui.screen == "hud" and main.fight.round_no == 1)

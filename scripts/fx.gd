@@ -11,12 +11,16 @@ var font: Font = preload("res://fonts/LilitaOne.ttf")
 const STEPS := 120.0
 ## Steps per second at the normal speed. The same as physics_ticks_per_second in project.godot.
 const NORMAL := 106.0
+## How long the last knockout of a round is stretched out, in real seconds.
+const FINAL_S := 3.2
 
 ## How fast game time runs compared to real time.
 var pace := NORMAL / STEPS
 
 var _slow_until := 0
 var _slow_scale := 1.0
+var _slow_end := 1.0
+var _slow_ms := 1.0
 var _meshes := {}
 var _mats := {}
 var _star: ArrayMesh
@@ -27,7 +31,8 @@ func _process(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * (1.2 + shake * 3.5))
 	if get_tree().paused:
 		return
-	Engine.time_scale = pace * (_slow_scale if Time.get_ticks_msec() < _slow_until else 1.0)
+	var left := _slow_until - Time.get_ticks_msec()
+	Engine.time_scale = pace * (lerpf(_slow_scale, _slow_end, pow(1.0 - left / _slow_ms, 2.0)) if left > 0 else 1.0)
 
 
 func add_shake(amount: float) -> void:
@@ -35,13 +40,15 @@ func add_shake(amount: float) -> void:
 	shake = minf(1.6, shake + amount)
 
 
-## Slows the whole game for a moment, measured in real seconds.
-func slow(seconds: float, scale := 0.05) -> void:
+## Slows the whole game for a moment, measured in real seconds. With "end" it picks up speed on the way.
+func slow(seconds: float, scale := 0.05, end := -1.0) -> void:
 	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
 	if Time.get_ticks_msec() < _slow_until and _slow_until > until:
 		return
 	_slow_until = until
 	_slow_scale = scale
+	_slow_end = end if end > 0.0 else scale
+	_slow_ms = maxf(1.0, seconds * 1000.0)
 
 
 ## Sets how fast the whole game runs, where 100 is normal.
@@ -163,7 +170,7 @@ func muzzle(pos: Vector3, angle: float, size: float, tint: Color, who := 0) -> v
 	stage.add_child(n)
 	n.global_position = Vector3(pos.x, pos.y, 0.35)
 	n.rotation.z = angle
-	n.scale = Vector3.ONE * size * randf_range(0.85, 1.2)
+	n.scale = Vector3.ONE * size * randf_range(1.15, 1.6)
 	for i in 2:
 		var m := MeshInstance3D.new()
 		m.mesh = _flash_mesh()
@@ -177,15 +184,20 @@ func muzzle(pos: Vector3, angle: float, size: float, tint: Color, who := 0) -> v
 		_lights += 1
 		var l := OmniLight3D.new()
 		l.light_color = tint
-		l.light_energy = 3.5
-		l.omni_range = 4.0 + size * 2.5
+		l.light_energy = 5.0 + size * 2.0
+		l.omni_range = 5.0 + size * 3.5
 		l.position = Vector3(0.3, 0, 1.2)
 		n.add_child(l)
 		n.tree_exited.connect(func() -> void: _lights -= 1)
 	var tw := n.create_tween()
-	tw.tween_interval(0.035)
-	tw.tween_property(n, "scale", n.scale * Vector3(0.5, 0.15, 1), 0.035)
+	tw.tween_interval(0.04)
+	tw.tween_property(n, "scale", n.scale * Vector3(0.6, 0.12, 1), 0.05)
 	tw.tween_callback(n.queue_free)
+	Net.hold_fx()
+	# A round glow, so the shot lights up the air around it.
+	flash(n.global_position + dir * 0.25 * size, Color(tint.lightened(0.3), 0.55), 0.55 * size, 0.07)
+	spark(n.global_position, dir, 5 + int(size * 9.0), 15.0 + size * 9.0, 17.0, tint.lightened(0.35))
+	Net.free_fx()
 	_puff(n.global_position + dir * 0.35 * size, dir, size)
 
 
@@ -211,24 +223,108 @@ func _flash_mesh() -> ArrayMesh:
 
 func _puff(pos: Vector3, dir: Vector3, size: float) -> void:
 	Net.hold_fx()
-	burst(pos, Color(0.72, 0.72, 0.76, 0.35), 2 + int(size * 2.0), 2.6, 0.13 * size, dir, 22.0, 0.55, -1.5, true)
-	burst(pos, Color(1, 0.8, 0.35), 2 + int(size * 3.0), 13.0, 0.035, dir, 16.0, 0.14, 0.0)
+	burst(pos, Color(0.72, 0.72, 0.76, 0.35), 3 + int(size * 3.0), 3.6, 0.17 * size, dir, 24.0, 0.75, -1.5, true)
+	# Gas out of both sides of the barrel.
+	for side: float in [-1.0, 1.0]:
+		burst(pos, Color(1, 0.62, 0.2, 0.8), 1 + int(size * 2.0), 6.0, 0.07 * size, Vector3(-dir.y, dir.x, 0) * side, 14.0, 0.12, 0.0, true)
 	Net.free_fx()
+
+
+## Streaks of hot metal.
+func spark(pos: Vector3, dir: Vector3, count: int, speed: float, spread := 35.0, tint := Color(1, 0.85, 0.5)) -> void:
+	Net.share(["spark", pos, dir, count, speed, spread, tint])
+	if not is_instance_valid(stage):
+		return
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = count
+	p.lifetime = 0.34
+	p.lifetime_randomness = 0.6
+	var key := "spark" + tint.to_html()
+	if not _meshes.has(key):
+		var m := BoxMesh.new()
+		m.size = Vector3(0.035, 0.42, 0.035)
+		m.material = flat(tint, 1.0)
+		_meshes[key] = m
+	p.mesh = _meshes[key]
+	p.particle_flag_align_y = true
+	p.direction = dir
+	p.spread = spread
+	p.flatness = 0.8
+	p.gravity = Vector3(0, -30, 0)
+	p.initial_velocity_min = speed * 0.25
+	p.initial_velocity_max = speed
+	var c := Curve.new()
+	c.add_point(Vector2(0, 1))
+	c.add_point(Vector2(1, 0))
+	p.scale_amount_curve = c
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stage.add_child(p)
+	p.global_position = Vector3(pos.x, pos.y, 0.4)
+	p.emitting = true
+	get_tree().create_timer(0.8).timeout.connect(p.queue_free)
 
 
 ## An empty cartridge hopping out of the side of a gun.
 func shell(pos: Vector3, back: float, kind: String) -> void:
 	Net.share(["shell", pos, back, kind])
+	if not is_instance_valid(stage):
+		return
+	var heap := stage.get_node_or_null("Shells") as Shells
+	if heap == null:
+		heap = Shells.new()
+		heap.name = "Shells"
+		stage.add_child(heap)
+	heap.add(pos, back, kind)
+
+
+## Shows where something is about to turn up.
+func arrive(pos: Vector3, tint: Color) -> void:
+	Net.share(["arrive", pos, tint])
+	if not is_instance_valid(stage):
+		return
 	Net.hold_fx()
-	var p := _throw_bits(Vector3(pos.x, pos.y, 0.3), Vector3(0.11, 0.04, 0.04) if kind == "brass" else Vector3(0.14, 0.065, 0.065),
-		Color(1, 0.76, 0.3) if kind == "brass" else Color(0.85, 0.16, 0.12), 1, 5.0, Vector3(back * 0.6, 1, 0).normalized(), 14.0, 0.9)
-	if p:
-		p.scale_amount_curve = null
-	Net.free_fx()
-	get_tree().create_timer(0.38).timeout.connect(func() -> void:
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.86
+	t.outer_radius = 1.0
+	t.rings = 28
+	t.ring_segments = 5
+	ring.mesh = t
+	ring.material_override = flat(tint, 0.8)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	ring.rotation.x = PI * 0.5
+	stage.add_child(ring)
+	ring.global_position = Vector3(pos.x, pos.y, 0.3)
+	ring.scale = Vector3.ONE * 2.4
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector3.ONE * 0.12, 0.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_callback(func() -> void:
 		Net.hold_fx()
-		Sound.play("casing", -17.0 if kind == "brass" else -12.0, 0.12, 1.0 if kind == "brass" else 0.6, pos.x)
-		Net.free_fx())
+		flash(ring.global_position, Color(1, 1, 0.92, 0.95), 0.95, 0.14)
+		spark(ring.global_position, Vector3.UP, 16, 13.0, 180.0, tint)
+		Sound.play("arrive", -4.0, 0.05, 1.0, pos.x)
+		Net.free_fx()
+		ring.queue_free())
+	Net.free_fx()
+
+
+## The last knockout of a round: seconds of super slow motion, close up.
+func final_kill(who: int) -> void:
+	Net.share(["final", who])
+	if not stage is Fight:
+		return
+	for f: Fighter in stage.fighters:
+		if f.net_id == who:
+			stage.focus = f
+			Net.hold_fx()
+			flash(f.center(), Color(1, 1, 1, 0.9), 1.9, 0.06)
+			spark(f.center(), Vector3.UP, 26, 17.0, 180.0, f.color.lightened(0.4))
+			Net.free_fx()
+	slow(FINAL_S, 0.09, 0.3)
 
 
 ## Pieces of something that broke: "wood", "glass", "stone", "metal", "ice", "paper" or "candy".
