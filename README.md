@@ -57,6 +57,8 @@ Windows export templates.
     godot --headless --path . -- --autotest --flow=1
     # Ropes, ledges and level changes in the co-op modes. Add --hardy=1 to a bot run to see its later stages
     godot --headless --path . --fixed-fps 120 -- --autotest --cooptest=1
+    # Lying down, crawling and blood
+    godot --headless --path . --fixed-fps 120 -- --autotest --pronetest=1
     # Several copies play online against each other, over bad connections and dropouts
     python3 net/tests/run_online.py
 

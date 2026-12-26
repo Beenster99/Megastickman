@@ -2,6 +2,12 @@ extends Node
 ## Screen shake, slow motion, particles and small floating notes. Autoloaded as Fx.
 
 var shake := 0.0
+## Whether blows draw blood on this computer.
+var gore := true:
+	set(on):
+		gore = on
+		if not on and is_instance_valid(stage) and stage.has_node("Blood"):
+			(stage.get_node("Blood") as Blood).clear()
 ## 3D node that effects are added to. Set by the running match.
 var stage: Node3D
 var font: Font = preload("res://fonts/LilitaOne.ttf")
@@ -278,6 +284,22 @@ func shell(pos: Vector3, back: float, kind: String) -> void:
 		heap.name = "Shells"
 		stage.add_child(heap)
 	heap.add(pos, back, kind)
+
+
+## A fine red mist that settles on the map. Friends are told of it even with gore off here, as they choose for themselves.
+func blood(pos: Vector3, dir: Vector3, count: int) -> void:
+	Net.share(["blood", pos, dir, count])
+	if not gore or not is_instance_valid(stage):
+		return
+	var pool := stage.get_node_or_null("Blood") as Blood
+	if pool == null:
+		pool = Blood.new()
+		pool.name = "Blood"
+		stage.add_child(pool)
+	pool.spray(pos, dir, count)
+	Net.hold_fx()
+	burst(Vector3(pos.x, pos.y, 0.45), Color(0.6, 0.02, 0.04, 0.4), count / 5, 5.0, 0.05, dir, 32.0, 0.32, 3.0, true)
+	Net.free_fx()
 
 
 ## Shows where something is about to turn up.

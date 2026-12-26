@@ -5,7 +5,7 @@ const SAVE := "user://settings.cfg"
 
 var fight: Fight
 var ui: Ui
-var settings := {"music": 8, "sfx": 9, "speed": 100, "fullscreen": true, "player_name": "", "levels": "numbered", "next_level": 1,
+var settings := {"music": 8, "sfx": 9, "speed": 100, "fullscreen": true, "gore": true, "player_name": "", "levels": "numbered", "next_level": 1,
 	"best_survival": 0, "best_chicken": 0, "best_climb": 0, "best_chained": 0, "best_heist": 0, "best_bossrush": 0}
 var last_setup := {}
 
@@ -140,6 +140,7 @@ func save() -> void:
 
 func apply() -> void:
 	Fx.set_speed(settings.speed)
+	Fx.gore = settings.gore
 	for pair: Array in [["Music", settings.music, -8.5], ["Sfx", settings.sfx, 2.0]]:
 		var bus := AudioServer.get_bus_index(pair[0])
 		AudioServer.set_bus_mute(bus, pair[1] == 0)

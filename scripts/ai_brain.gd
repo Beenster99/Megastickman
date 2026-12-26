@@ -47,6 +47,8 @@ var _rope_ban := randf_range(1.0, 6.0)
 ## A switch this bot is on its way to throw, and when it next feels like it.
 var _lever := {}
 var _lever_ban := randf_range(4.0, 25.0)
+## Above zero while lying flat to shoot.
+var _duck := 0.0
 var _burst := 0.0
 var _rest := 0.0
 var _seen_at := {}
@@ -156,7 +158,7 @@ func _decide(f: Fighter, c: Ctl, dt: float) -> void:
 
 	var me := f.mover.global_position
 	var foe := _target.center()
-	foe.y -= 0.95 * _target.size
+	foe.y -= _target.middle()
 	var gap := foe - me
 	var goal := foe
 	var armed := f.weapon != ""
@@ -180,7 +182,7 @@ func _decide(f: Fighter, c: Ctl, dt: float) -> void:
 			_shop_time += dt
 			if f.center().distance_to(w.global_position) < 1.5 * f.size:
 				c.grab = _often(0.2)
-	if gun and _can_see(f, foe + Vector3(0, 0.95 * _target.size, 0)):
+	if gun and _can_see(f, _target.center()):
 		_shoot(f, c, gap, dt)
 		_stay_safe(f, c, fight)
 		return
@@ -297,7 +299,7 @@ const RANGE := {"shotgun": 7.5, "banana": 10.0, "chicken": 10.0, "blackhole": 7.
 
 ## Every bullet counts: short bursts, only in range, and the empty gun gets thrown.
 func _shoot(f: Fighter, c: Ctl, gap: Vector3, dt: float) -> void:
-	var to := _target.center() - f.center() - Vector3(0, 0.2, 0)
+	var to := _target.center() - f.center() - Vector3(0, 0.0 if _target.prone else 0.2, 0)
 	var a := atan2(to.y, to.x) + _aim_error * (1.0 + 0.4 * sin(_weave * 3.0))
 	c.aim = Vector2(cos(a), sin(a))
 	var dist := absf(gap.x)
@@ -312,6 +314,12 @@ func _shoot(f: Fighter, c: Ctl, gap: Vector3, dt: float) -> void:
 		c.move.x = signf(gap.x)
 	else:
 		c.move.x = 0.5 * signf(sin(_weave * 1.7))
+	_duck -= dt
+	if absf(gap.y) < 1.0 and dist > 5.0 and _target.weapon != "" and _duck < -3.0 and _often(0.004 + skill * 0.008):
+		_duck = randf_range(0.7, 1.6)
+	if _duck > 0.0:
+		# Flat on the floor, under whatever is coming.
+		c.move = Vector2(0, -1)
 	if dist < 1.3 and absf(gap.y) < 1.5 and _wait <= 0.0:
 		c.kick = true
 		_wait = 0.6
@@ -381,7 +389,14 @@ func _brawl(f: Fighter, c: Ctl, gap: Vector3, close: float) -> void:
 	_wait = lerpf(1.3, 0.32, skill) * randf_range(0.7, 1.4)
 	c.move.x = signf(gap.x) * 0.4
 	var roll := randf()
-	if _target.blocking and roll < 0.55:
+	if _target.prone and not f.prone:
+		# Down there only a low kick or a hammer blow gets to them.
+		if roll < 0.5:
+			c.move = Vector2(0, -1)
+			c.kick = true
+		else:
+			c.punch = true
+	elif _target.blocking and roll < 0.55:
 		c.grab = f.weapon == ""
 		c.punch = f.weapon != ""
 	elif style == "grappler" and roll < 0.45 and f.weapon == "":
@@ -480,8 +495,8 @@ func _travel(f: Fighter, c: Ctl, fight: Fight, goal: Vector3, dt: float) -> void
 					c.jump = _air_wait <= 0.0
 		elif over:
 			if here.get("thin", false):
-				c.move.y = -1.0
 				c.jump = _air_wait <= 0.0
+				c.move.y = -1.0 if c.jump else 0.0
 			else:
 				c.move.x = signf(goal.x - me.x + 0.01)
 		else:

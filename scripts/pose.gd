@@ -71,6 +71,14 @@ const MOVES := {
 			[0.13, {OFF_Y: -0.44, TORSO: -26, THIGH_F: 74, SHIN_F: 80, THIGH_B: 75, SHIN_B: -70, ARM_B: -50, FORE_B: -20}],
 			[0.26, {OFF_Y: -0.44, TORSO: -26, THIGH_F: 72, SHIN_F: 76, THIGH_B: 75, SHIN_B: -70, ARM_B: -50, FORE_B: -20}]],
 	},
+	"ankle": {
+		"time": 0.34, "active": [0.07, 0.17], "part": FORE_F, "radius": 0.28, "damage": 6.0,
+		"knock": Vector2(2.0, 4.5), "stun": 0.35, "launch": true, "low": true, "lunge": 4.0, "sfx": "whoosh", "flat": true,
+		"keys": [
+			[0.05, {ARM_F: 10, FORE_F: 120}],
+			[0.10, {ARM_F: 94, FORE_F: 96, OFF_X: 0.14}],
+			[0.17, {ARM_F: 94, FORE_F: 96, OFF_X: 0.14}]],
+	},
 	"teep": {
 		"time": 0.46, "active": [0.08, 0.22], "part": SHIN_F, "radius": 0.32, "damage": 13.0,
 		"knock": Vector2(13.0, 5.0), "stun": 0.5, "launch": true, "lunge": 11.0, "sfx": "whoosh",
@@ -141,6 +149,11 @@ const MOVES := {
 			[0.34, {ARM_F: 205, FORE_F: 225, ARM_B: 200, FORE_B: 220, TORSO: -70, HEAD: -30, OFF_Y: -0.2, THIGH_F: 40, SHIN_F: -45, THIGH_B: 30, SHIN_B: -50}]],
 	},
 }
+
+
+## Flat on the belly, head up. "raise" is how many degrees the chest is propped up.
+static func lying(raise: float) -> PackedFloat32Array:
+	return PackedFloat32Array([90.0 - raise, 58.0 - raise * 0.6, 48, 112, 62, 118, -87, -92, -80, -95, 0, 0.16 - STAND, 0])
 
 
 static func guard() -> PackedFloat32Array:

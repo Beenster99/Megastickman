@@ -242,6 +242,8 @@ func build_arena(id: String) -> void:
 	focus = null
 	if has_node("Shells"):
 		(get_node("Shells") as Shells).clear()
+	if has_node("Blood"):
+		(get_node("Blood") as Blood).clear()
 	if not remote and mode != "demo" and not skip_countdown:
 		countdown = COUNTDOWN
 		live = false

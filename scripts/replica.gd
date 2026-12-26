@@ -359,6 +359,7 @@ func _play(e: Array) -> void:
 		"muzzle": Fx.muzzle.callv(e.slice(1))
 		"shell": Fx.shell.callv(e.slice(1))
 		"spark": Fx.spark.callv(e.slice(1))
+		"blood": Fx.blood.callv(e.slice(1))
 		"arrive": Fx.arrive.callv(e.slice(1))
 		"final": Fx.final_kill.callv(e.slice(1))
 		"debris": Fx.debris.callv(e.slice(1))

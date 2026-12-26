@@ -15,6 +15,8 @@ enum { FREE, ATTACK, STUN, RAGDOLL, HOLD, HELD, DODGE, DEAD, HANG, CLAMBER, SWIN
 
 const RUN := 10.0
 const JUMP := 13.2
+## How fast someone lying down gets along.
+const CRAWL := 2.6
 const GRAVITY := 26.0
 const PARENTS := [-1, 0, 0, 2, 0, 4, 0, 6, 0, 8]
 const LENGTHS := [Pose.SPINE, Pose.NECK, Pose.ARM, Pose.FORE, Pose.ARM, Pose.FORE,
@@ -54,6 +56,8 @@ var invincible := 0.0
 var mega_time := 0.0
 var blocking := false
 var on_floor := false
+## Lying flat on the ground, for as long as down is held.
+var prone := false
 var last_attacker: Fighter
 var match_node: Node
 ## Identifies this fighter to the other computers in an online game.
@@ -108,6 +112,10 @@ var _holder: Fighter
 var _hold_hits := 0
 var _last_hit_time := -10.0
 var _dropping := 0.0
+## How long down has been held while standing on something.
+var _low_time := 0.0
+## True while the body that bumps into things is as low as someone lying down.
+var _low_shape := false
 var _throw_plan := Vector2.ZERO
 var _oneway_ignored := {}
 var _prev_tip := Vector3.ZERO
@@ -122,6 +130,9 @@ var _climb_from := Vector3.ZERO
 var on_rope := {}
 var grip := 0.0
 var _step_at := 0.0
+var _wall_at := 0.0
+## How far a body lying down is moved along to stay out of a wall.
+var _shift := 0.0
 var _voice_at := 0.0
 var _foot := 0
 
@@ -153,7 +164,12 @@ func spawn(at: Vector3) -> void:
 func center() -> Vector3:
 	if (puppet or state in [RAGDOLL, DEAD, HELD]) and not limbs.is_empty():
 		return limbs[0].global_position
-	return mover.global_position + Vector3(0, 0.95 * size, 0)
+	return mover.global_position + Vector3(0, middle(), 0)
+
+
+## How far the middle of the body is above the feet.
+func middle() -> float:
+	return (0.25 if prone else 0.95) * size
 
 
 ## Where a rope is tied on, as drawn this frame.
@@ -194,6 +210,7 @@ func _build() -> void:
 	cap.height = 1.72 * size
 	_shape.shape = cap
 	_shape.position = Vector3(0, 0.86 * size, 0)
+	_low_shape = false
 	var hip := mover.position + Vector3(0, Pose.STAND * size, 0)
 	var masses := [3.0, 1.4, 0.7, 0.6, 0.7, 0.6, 1.1, 0.9, 1.1, 0.9]
 	for i in 10:
@@ -380,7 +397,9 @@ func _solve() -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
 	out.resize(10)
 	var spin := deg_to_rad(_pose[Pose.SPIN] + _spin) * -face
-	var hip := mover.global_position + Vector3(_pose[Pose.OFF_X] * face, Pose.STAND + _pose[Pose.OFF_Y] + _squash, 0) * size
+	# There is nowhere to sway to on the floor.
+	var lean := _lean * (0.12 if prone else 1.0)
+	var hip := mover.global_position + Vector3(_pose[Pose.OFF_X] * face, Pose.STAND + _pose[Pose.OFF_Y] + (maxf(_squash, -0.05) if prone else _squash), 0) * size
 	if spin != 0.0:
 		# Spin about the belly instead of the hip.
 		var mid := Vector3(0, 0.25 * size, 0)
@@ -388,7 +407,7 @@ func _solve() -> Array[Transform3D]:
 	var tips: Array[Vector3] = []
 	tips.resize(10)
 	for i in 10:
-		var a := deg_to_rad(_pose[i] + (_lean if i < 2 else _lean * 0.35 if i < 6 else 0.0))
+		var a := deg_to_rad(_pose[i] + (lean if i < 2 else lean * 0.35 if i < 6 else 0.0))
 		var theta := (-a if i < 2 else a) * face + spin
 		_angles[i] = theta
 		var basis_z := Basis(Vector3.BACK, theta)
@@ -522,6 +541,7 @@ func _physics_process(dt: float) -> void:
 		CLAMBER: _tick_clamber(dt)
 		SWING: _tick_swing(dt)
 
+	_fit()
 	if state in [RAGDOLL, DEAD]:
 		_limit_joints()
 	else:
@@ -552,6 +572,9 @@ func _set_state(s: int) -> void:
 	_state_time = 0.0
 	if s != FREE:
 		blocking = false
+		if s != ATTACK or not _move_name in ["ankle", "sweep"]:
+			prone = false
+			_low_time = 0.0
 
 
 func _update_aim() -> void:
@@ -563,7 +586,7 @@ func _update_aim() -> void:
 		if absf(ctl.move.x) > 0.3 and state != ATTACK:
 			face = signf(ctl.move.x)
 		_aim = Vector2(face, 0)
-		if weapon != "" and absf(ctl.move.y) > 0.5:
+		if weapon != "" and absf(ctl.move.y) > 0.5 and not (on_floor and ctl.move.y < 0.0):
 			_aim = Vector2(face if absf(ctl.move.x) > 0.3 else face * 0.35, signf(ctl.move.y)).normalized()
 
 
@@ -606,6 +629,33 @@ func _physics_move(dt: float, gravity := GRAVITY) -> void:
 			Fx.burst(mover.global_position + Vector3(0, 0.1, 0.4), Color(1, 1, 1, 0.8), 5, 3.0, 0.1, Vector3.UP, 85.0, 0.3, 3.0, true)
 	else:
 		_coyote -= dt
+
+
+## Lies down while down is held, and gets up again after, if there is room to.
+func _lie(dt: float) -> void:
+	var down := ctl.move.y < (-0.4 if prone else -0.6) and absf(ctl.move.x) < absf(ctl.move.y) * 1.5
+	_low_time = _low_time + dt if down and (on_floor or prone and _coyote > 0.0) and not blocking and _dropping <= 0.0 else 0.0
+	# A moment's wait, so that a sweep or a drop through the floor does not start with a belly flop.
+	var flat := _low_time > 0.06 and size < 1.4 or _low_shape and on_floor and not _room_above()
+	if flat and not prone:
+		prone = true
+		_sway = 0.0
+		Sound.play("land", -13.0, 0.1, 1.2, mover.position.x)
+	elif not flat:
+		prone = false
+
+
+func _room_above() -> bool:
+	return not mover.test_move(mover.global_transform, Vector3(0, 1.1 * size, 0))
+
+
+## Makes the body that bumps into things as tall as the pose.
+func _fit() -> void:
+	if prone == _low_shape or _shape.disabled or _low_shape and not _room_above():
+		return
+	_low_shape = prone
+	(_shape.shape as CapsuleShape3D).height = (0.52 if prone else 1.72) * size
+	_shape.position.y = (0.26 if prone else 0.86) * size
 
 
 ## Thin platforms can be jumped through from below and dropped through.
@@ -690,7 +740,12 @@ func _tick_free(dt: float) -> void:
 	else:
 		blocking = false
 	_flick = flick
-	_run(dt, 2.4 if blocking else (RUN * (0.72 if weapon in ["minigun", "loot"] else 1.0)))
+	_lie(dt)
+	if prone and absf(mover.velocity.x) > CRAWL + 0.5:
+		# Down at a run: slide on the belly.
+		mover.velocity.x = move_toward(mover.velocity.x, 0.0, (3.0 if match_node and match_node.is_icy(self) else 15.0) * dt)
+	else:
+		_run(dt, CRAWL if prone else 2.4 if blocking else (RUN * (0.72 if weapon in ["minigun", "loot"] else 1.0)))
 	if mover.is_on_wall_only() and mover.velocity.y < -3.0 and absf(ctl.move.x) > 0.4:
 		mover.velocity.y = -3.0
 	_mantle()
@@ -929,11 +984,14 @@ func _do_punch() -> void:
 	if weapon != "":
 		_start("swing")
 		return
+	if prone:
+		_start("ankle")
+		return
 	if not on_floor:
 		_start("superman")
 		return
 	var foe := _nearest_foe(1.5 * size)
-	if foe and foe.is_down() and foe.alive() and foe.center().y < center().y:
+	if foe and (foe.is_down() or foe.prone) and foe.alive() and foe.center().y < center().y:
 		_start("hammer")
 		return
 	if ctl.move.y > 0.6:
@@ -1103,7 +1161,7 @@ func _connect(f: Fighter, at: Vector3, limb: int) -> void:
 # ---- being hit -------------------------------------------------------------
 
 func can_be_grabbed(_by: Fighter) -> bool:
-	return invincible <= 0.0 and size < 1.4 and state in [FREE, ATTACK, STUN, HANG, SWING]
+	return invincible <= 0.0 and size < 1.4 and not prone and state in [FREE, ATTACK, STUN, HANG, SWING]
 
 
 func _facing(from: Vector3) -> bool:
@@ -1164,6 +1222,8 @@ func take_hit(h: Dictionary) -> String:
 		Sound.play("oof", -6.0, 0.12, clampf(1.15 / sqrt(size), 0.6, 1.2), pos.x)
 	_poise += 1
 	_poise_time = 0.9
+	if kind in ["melee", "shot"] and (big or h.get("limb", -1) == Pose.HEAD):
+		_bleed(pos, knock, damage, h.get("limb", -1) == Pose.HEAD, kind == "shot")
 	_lose_hp(damage, from)
 	if state == DEAD:
 		_shove(knock * 1.25, pos)
@@ -1181,7 +1241,7 @@ func take_hit(h: Dictionary) -> String:
 	elif topple:
 		ragdoll(knock, pos)
 	elif kind == "shot" and h.get("stun", 0.0) <= 0.0:
-		mover.velocity += Vector3(knock.x, knock.y * 0.4, 0) * 0.5
+		mover.velocity += Vector3(knock.x, 0.0 if prone else knock.y * 0.4, 0) * 0.5
 		_flinch(h.get("limb", 0), knock)
 	elif not armoured:
 		mover.velocity = Vector3(knock.x, maxf(mover.velocity.y, knock.y), 0)
@@ -1204,6 +1264,20 @@ func _parry(from: Fighter, pos: Vector3, kind: String) -> void:
 		from._set_state(STUN)
 		from.mover.velocity = Vector3(-from.face * 5.0, 2.0, 0)
 		from._flinch(Pose.HEAD, Vector2(-from.face * 6.0, 2.0))
+
+
+## A good blow draws blood, and a head shot far more.
+func _bleed(pos: Vector3, knock: Vector2, damage: float, head: bool, shot: bool) -> void:
+	var count := 26.0 + damage * 3.0
+	if head:
+		count *= 2.4 if shot else 1.6
+	if damage >= hp:
+		count *= 1.5
+	if not shot:
+		count *= 1.4
+	var at := limbs[Pose.HEAD].global_position if head else pos
+	var dir := Vector3(knock.x, knock.y * (0.4 if shot else 0.7), 0)
+	Fx.blood(at, dir.normalized() if dir.length() > 0.1 else Vector3.UP, int(clampf(count, 30.0, 260.0)))
 
 
 ## Knocks the struck limb and its neighbours loose for a moment.
@@ -1726,6 +1800,9 @@ func _animate(dt: float) -> void:
 		p[Pose.TORSO] = 14.0
 		p[Pose.HEAD] = 18.0
 	var rate := 0.22
+	if prone:
+		p = _crawl(dt)
+		rate = 0.3
 	match state:
 		ATTACK:
 			var aim_deg := clampf(rad_to_deg(atan2(_aim.y, absf(_aim.x))), -80, 88)
@@ -1789,6 +1866,45 @@ func _animate(dt: float) -> void:
 	# _spin counts down to zero, so a flip starts and ends upright.
 	_spin = move_toward(_spin, 0.0, 1050.0 * dt)
 	_pose[Pose.SPIN] = 0.0
+
+
+## Flat on the ground, pulling along by the elbows.
+func _crawl(dt: float) -> PackedFloat32Array:
+	var armed := weapon != ""
+	var p := Pose.lying(16.0 if armed else 7.0)
+	var v := mover.velocity.x * face / size
+	if absf(v) > 0.4 and absf(v) < CRAWL + 1.0:
+		_phase += v * 3.4 * dt
+		var s := sin(_phase)
+		p[Pose.ARM_F] += s * 34.0
+		p[Pose.FORE_F] += s * 16.0
+		p[Pose.ARM_B] -= s * 34.0
+		p[Pose.FORE_B] -= s * 16.0
+		# One knee after the other.
+		p[Pose.THIGH_F] += maxf(0.0, -s) * 42.0
+		p[Pose.SHIN_F] -= maxf(0.0, -s) * 6.0
+		p[Pose.THIGH_B] += maxf(0.0, s) * 42.0
+		p[Pose.SHIN_B] -= maxf(0.0, s) * 6.0
+		p[Pose.TORSO] += s * 3.0
+	else:
+		p[Pose.HEAD] += sin(_time * 2.4 + index) * 5.0
+	if armed:
+		_aim_arms(p)
+		p[Pose.HEAD] += 58.0
+	# Keep head and heels out of the walls.
+	if _time > _wall_at:
+		_wall_at = _time + 0.1
+		_shift = _wall_gap(1.05 * size) - _wall_gap(-0.95 * size)
+	p[Pose.OFF_X] = _shift / size
+	return p
+
+
+## How far a wall reaches into the space on that side.
+func _wall_gap(reach: float) -> float:
+	var from := mover.global_position + Vector3(0, 0.2 * size, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(reach * face, 0, 0), Layers.WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return -(absf(reach) - from.distance_to(hit.position)) if hit else 0.0
 
 
 ## Hanging by the arms, legs swinging about.

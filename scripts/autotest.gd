@@ -47,6 +47,12 @@ func _ready() -> void:
 		set_process(false)
 		add_child(load("res://scripts/leveltest.gd").new())
 		return
+	if opt.has("pronetest"):
+		Fight.skip_countdown = true
+		set_physics_process(false)
+		set_process(false)
+		add_child(load("res://scripts/pronetest.gd").new())
+		return
 	if opt.has("cooptest"):
 		Fight.skip_countdown = true
 		set_physics_process(false)
@@ -141,6 +147,8 @@ const SHOWS := {
 	"roll": [[0.2, 0.7, {"block": true}], [0.4, 0.6, {"block": true, "move": Vector2(-1, 0)}]],
 	"run": [[0.0, 3.0, {"move": Vector2(-1, 0)}]],
 	"dead": [],
+	"prone": [[0.3, 1.2, {"move": Vector2(0, -1)}], [1.2, 2.6, {"move": Vector2(1, -1)}], [2.6, 3.4, {"move": Vector2(0, -1), "punch_held": true}, "punch"]],
+	"slide": [[0.0, 0.7, {"move": Vector2(1, 0)}], [0.7, 2.0, {"move": Vector2(0, -1)}]],
 	"clamber": [[0.0, 0.3, {}], [0.1, 0.11, {}, "jump"], [0.1, 2.0, {"jump_held": true, "move": Vector2(1, 0)}]],
 	"underside": [[0.1, 0.11, {}, "jump"], [0.1, 0.5, {"jump_held": true}], [0.3, 2.0, {"move": Vector2(0, 1)}]],
 	"rope": [[0.1, 0.11, {"move": Vector2(1, 0)}, "jump"], [0.0, 0.9, {"jump_held": true, "move": Vector2(1, 0)}], [0.9, 1.5, {"move": Vector2(-1, 0)}], [1.5, 2.3, {"move": Vector2(1, 0)}], [2.3, 3.1, {"move": Vector2(-1, 0)}],

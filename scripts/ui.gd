@@ -147,7 +147,7 @@ func _build_items() -> void:
 				_items.append(["to_lobby", "BACK TO THE LOBBY"])
 			_items.append(["menu", "LEAVE THE GAME" if Net.online() else "MAIN MENU"])
 		"options": _items = [["music", "MUSIC"], ["sfx", "SOUND EFFECTS"], ["speed", "GAME SPEED"],
-			["fullscreen", "FULL SCREEN  < %s >" % ("ON" if main.settings.fullscreen else "OFF")], ["back", "BACK"]]
+			["fullscreen", "FULL SCREEN  < %s >" % ("ON" if main.settings.fullscreen else "OFF")], ["gore", "GORE  < %s >" % ("ON" if main.settings.gore else "OFF")], ["back", "BACK"]]
 		"controls": _items = [["back", "BACK"]]
 		"lobby" when Net.online():
 			if Net.is_host():
@@ -260,7 +260,7 @@ func _input(e: InputEvent) -> void:
 				if SLIDERS.has(id):
 					_drag = id
 					_slide_to(id, e.position.x)
-				elif id in ["bots", "level", "wins", "fullscreen", "coop_mode", "game", "levels", "next_level"]:
+				elif id in ["bots", "level", "wins", "fullscreen", "gore", "coop_mode", "game", "levels", "next_level"]:
 					_adjust(1 if e.position.x > _rects[i].get_center().x else -1)
 				else:
 					_choose(i)
@@ -370,6 +370,9 @@ func _adjust(d: int) -> void:
 			main.settings[k] = clampi(main.settings[k] + d * s.step, s.from, s.to)
 			main.apply()
 		"fullscreen": main.toggle_fullscreen()
+		"gore":
+			main.settings.gore = not main.settings.gore
+			main.apply()
 		"wins": _wins = clampi(_wins + d, 1, 15)
 		"coop_mode":
 			var all := CoopMode.MODES.keys()
@@ -759,10 +762,11 @@ func _draw_controls() -> void:
 		"Block just before a hit lands to parry it.  Parried bullets fly back at the shooter.",
 		"Grabs beat blocks.  Then punch for knees, or kick to throw.  Hold back or up for a suplex.",
 		"Tap a direction while blocking to roll.  Punch someone on the floor for ground and pound.",
-		"Down and jump drops through thin platforms.  In co-op, hold grab beside a fallen friend to revive them.",
+		"Hold down to lie flat, under the bullets, and crawl.  Down and jump drops through thin platforms.",
+		"In co-op, hold grab beside a fallen friend to revive them.",
 	]
 	for i in tips.size():
-		_write(Vector2(size.x * 0.5, 600 + i * 41), tips[i], 28, Color(0.93, 0.93, 1), null, HORIZONTAL_ALIGNMENT_CENTER, 0.1)
+		_write(Vector2(size.x * 0.5, 596 + i * 38), tips[i], 27, Color(0.93, 0.93, 1), null, HORIZONTAL_ALIGNMENT_CENTER, 0.1)
 	_menu(size.x * 0.5, 1010, 54, 76)
 
 

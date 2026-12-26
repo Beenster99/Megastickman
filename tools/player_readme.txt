@@ -15,6 +15,13 @@ Pause                  Start        Esc                    Esc
 
 F11 switches between full screen and a window.
 GAME SPEED is under OPTIONS. Online, the host's speed counts for everyone.
+GORE is there too: it turns the blood on or off, on your computer only.
+
+LIE DOWN
+Hold down (stick, S or the down arrow) to lie flat. Most bullets pass over you.
+You can crawl, shoot and punch ankles from there, and pulling down at a run
+slides you along. Let go to stand up. Down and jump still drops through thin
+platforms, and down and kick still sweeps.
 
 CLIMB, SWING AND WRECK
 Ledges     Jump at one to grab it, then hold up or toward it to climb over.
